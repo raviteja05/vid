@@ -1,16 +1,23 @@
 import type {
+  AchievementDefinition,
+  AnalyticsSummary,
   AppSettings,
   Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
+  CourseCompletionTrend,
   CourseDetails,
+  DailyStudyRecord,
   DashboardOverview,
   FeasibilityReport,
+  GamificationProfile,
   LearningPlan,
   LessonProgress,
+  LevelInfo,
   PracticeTask,
   ReschedulePreview,
+  Reward,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
@@ -85,6 +92,15 @@ export const IPC_CHANNELS = {
   MEDIA: {
     GET_RESOLVED_PATH: 'media:get-resolved-path',
   },
+  REWARDS: {
+    GET_PROFILE: 'rewards:get-profile',
+    CLAIM_REWARD: 'rewards:claim-reward',
+    RECORD_ACTIVITY: 'rewards:record-activity',
+  },
+  ANALYTICS: {
+    GET_SUMMARY: 'analytics:get-summary',
+    GET_TIME_SERIES: 'analytics:get-time-series',
+  },
 } as const
 
 export interface ApiResponse<T> {
@@ -151,6 +167,15 @@ export interface WindowApi {
     updateAssignment: (input: UpdateAssignmentInput) => Promise<ApiResponse<Assignment>>
     deleteAssignment: (assignmentId: string) => Promise<ApiResponse<boolean>>
     calculateWorkload: (input: CalculateWorkloadInput) => Promise<ApiResponse<WorkloadEstimate>>
+  }
+  rewards: {
+    getProfile: () => Promise<ApiResponse<GamificationProfile>>
+    claimReward: (input: { rewardType: string; points: number; sourceEventId: string }) => Promise<ApiResponse<boolean>>
+    recordActivity: (date?: string) => Promise<ApiResponse<GamificationProfile>>
+  }
+  analytics: {
+    getSummary: (days?: number) => Promise<ApiResponse<AnalyticsSummary>>
+    getTimeSeries: (days?: number) => Promise<ApiResponse<DailyStudyRecord[]>>
   }
 }
 

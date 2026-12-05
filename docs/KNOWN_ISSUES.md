@@ -16,8 +16,10 @@
    - **Resolved (Phase 9)**: Workload calculation formula accounting for playback speed, note taking, revision, and practice exercises. Practice tasks and assignments CRUD with progress notes in SQLite. Dynamic `OVERDUE` calculation and interactive UI with workload calculator widget in `PracticeView.tsx`.
 7. **Missed-Session Rescheduling & Learning Debt Recovery**:
    - **Resolved (Phase 10)**: Pure TypeScript rescheduling engine in `rescheduler.ts` preserving completed historical logs, identifying past missed sessions, evaluating learning debt in minutes and hours, supporting `AUTO_REALLOCATE`, `EXTEND_DEADLINE`, and `INCREASE_CAPACITY` strategies. Atomic SQLite transaction in `scheduleRepository.ts`, `RescheduleDialog.tsx` modal with plan impact preview, and learning debt alert banner on Dashboard and Calendar views.
-8. **Analytics Dashboards & Workload Forecasting (Scheduled for Phase 11 & 12)**:
-   - Full Recharts visualizations for workload projections, completion curves, and study time heatmaps are scheduled for Phase 11 & 12.
+8. **Gamification (XP, Levels, Streaks & Achievements - Phase 11)**:
+   - **Resolved**: Pure domain XP awards, quadratic level formula, rest-day aware streak calculation, and achievement catalog evaluation. SQLite persistence with idempotent deduplication on `source_event_id`, automatic progress hooks on lesson and assignment completion, rich `RewardsView.tsx` with level progress bar, badge grid, and recent XP activity log, and live Header streak and XP badges.
+9. **Analytics Dashboards & Workload Forecasting (Phase 12)**:
+   - **Resolved**: Daily study time series queries, consistency score calculation, average daily velocity calculation, dynamic course completion date forecasting, and learning debt aggregation in `AnalyticsRepository`. Rich Recharts visualizations in `AnalyticsView.tsx` (Daily Study Time BarChart with average line, Planned vs Actual Cumulative Hours AreaChart, Course Trajectory breakdown, and time range filtering).
 
 ---
 

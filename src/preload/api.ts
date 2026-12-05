@@ -21,14 +21,17 @@ import type {
   UpdatePracticeTaskInput,
 } from '../shared/schemas'
 import type {
+  AnalyticsSummary,
   AppSettings,
   Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
   CourseDetails,
+  DailyStudyRecord,
   DashboardOverview,
   FeasibilityReport,
+  GamificationProfile,
   LearningPlan,
   LessonProgress,
   PracticeTask,
@@ -157,6 +160,25 @@ export const api: WindowApi = {
     },
     calculateWorkload: (input: CalculateWorkloadInput): Promise<ApiResponse<WorkloadEstimate>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.CALCULATE_WORKLOAD, input)
+    },
+  },
+  rewards: {
+    getProfile: (): Promise<ApiResponse<GamificationProfile>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.REWARDS.GET_PROFILE)
+    },
+    claimReward: (input: { rewardType: string; points: number; sourceEventId: string }): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.REWARDS.CLAIM_REWARD, input)
+    },
+    recordActivity: (date?: string): Promise<ApiResponse<GamificationProfile>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.REWARDS.RECORD_ACTIVITY, { date })
+    },
+  },
+  analytics: {
+    getSummary: (days?: number): Promise<ApiResponse<AnalyticsSummary>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.ANALYTICS.GET_SUMMARY, days)
+    },
+    getTimeSeries: (days?: number): Promise<ApiResponse<DailyStudyRecord[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.ANALYTICS.GET_TIME_SERIES, days)
     },
   },
 }

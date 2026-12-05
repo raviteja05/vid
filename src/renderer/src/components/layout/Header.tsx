@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Flame, Sparkles, Search, MonitorCheck } from 'lucide-react'
-import type { SystemInfo } from '@shared/types'
+import type { SystemInfo, GamificationProfile } from '@shared/types'
 
 export const Header: React.FC = () => {
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null)
+  const [profile, setProfile] = useState<GamificationProfile | null>(null)
 
   useEffect(() => {
     if (window.api?.app?.getInfo) {
@@ -13,7 +14,18 @@ export const Header: React.FC = () => {
         }
       })
     }
+
+    if (window.api?.rewards?.getProfile) {
+      window.api.rewards.getProfile().then((res) => {
+        if (res.success && res.data) {
+          setProfile(res.data)
+        }
+      })
+    }
   }, [])
+
+  const currentStreak = profile?.streak?.currentStreakDays ?? 0
+  const totalXp = profile?.totalXp ?? 0
 
   return (
     <header className="h-14 border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 flex items-center justify-between select-none">
@@ -32,13 +44,13 @@ export const Header: React.FC = () => {
         {/* Streak indicator */}
         <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 border border-amber-500/30 rounded-full text-amber-400">
           <Flame className="w-3.5 h-3.5 fill-amber-400" />
-          <span>0 Day Streak</span>
+          <span>{currentStreak} Day{currentStreak === 1 ? '' : 's'} Streak</span>
         </div>
 
         {/* XP Points */}
         <div className="flex items-center gap-1.5 px-3 py-1 bg-purple-500/10 border border-purple-500/30 rounded-full text-purple-400">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>0 XP</span>
+          <span>{totalXp} XP</span>
         </div>
 
         {/* System info badge */}

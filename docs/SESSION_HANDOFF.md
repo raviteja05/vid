@@ -1,104 +1,119 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 9 & Phase 10
-- **Status**: **Phase 9 and Phase 10 Complete**. Ready for Phase 11.
+- **Current Phase**: Phase 11 & Phase 12
+- **Status**: **Phase 11 and Phase 12 Complete**. Ready for Phase 13 (System Hardening & Release Packaging).
 
 ---
 
 ## 2. Completed Features & Deliverables
 
-### Phase 9: Practice Tasks, Assignments & Workload Estimates
-1. **Domain Models & Pure Algorithms**:
-   - `src/domain/practice/workload.ts`:
-     - `calculateWorkload`: Evaluates true study workload taking video duration, playback speed, note-taking, revision, and practice into account:
-       $$\text{Total Workload} = \frac{\text{videoMinutes}}{\text{playbackSpeed}} + \text{notesMinutes} + \text{revisionMinutes} + \text{practiceMinutes}$$
-     - `resolveAssignmentStatus`: Determines status based on `dueDate`, reference date, and completion flag, dynamically computing `OVERDUE` for uncompleted tasks past due date.
-     - `shouldInsertPracticeCheckpoint`: Milestone trigger helper for periodic practice checkpoints every N lessons or hours.
-   - Re-exported via `src/domain/practice/index.ts`.
+### Phase 11: Gamification (XP, Levels, Streaks & Achievements)
+1. **Domain Gamification Rules & Algorithms**:
+   - `src/domain/rewards/gamification.ts`:
+     - Standard XP award values:
+       - `LESSON_COMPLETE`: 10 XP
+       - `SECTION_COMPLETE`: 50 XP
+       - `ASSIGNMENT_COMPLETE`: 30 XP
+       - `DAILY_GOAL`: 20 XP
+       - `STREAK_7_DAYS`: 100 XP
+       - `COURSE_COMPLETE`: 500 XP
+     - Level calculation formula:
+       $$\text{Level} = \lfloor \sqrt{\text{totalXP} / 100} \rfloor + 1$$
+       with progress percentage within level and XP required for next level.
+     - Rest-day aware streak calculation:
+       - Increments on consecutive study days.
+       - Preserves active streak uninterrupted if all skipped days between activities are designated rest days.
+       - Resets to 1 if an expected non-rest study day was missed, preserving all-time longest streak.
+     - Achievement catalog with pure idempotent evaluator `evaluateAchievements`:
+       - `first-step`: Import first course (50 XP)
+       - `first-lesson`: Complete first video lesson (10 XP)
+       - `streak-3`: 3-day learning streak (30 XP)
+       - `streak-7`: 7-day learning streak (100 XP)
+       - `course-finisher`: Complete an entire course (500 XP)
+       - `assignment-ace`: Complete first assignment (30 XP)
+       - `speed-demon`: Complete 5 lessons in a single day (50 XP)
+       - `dedicated-learner`: Accumulate 10 hours of watch time (100 XP)
+   - Re-exported via `src/domain/rewards/index.ts`.
 2. **Shared Schemas, Types & Contracts**:
-   - `src/shared/schemas/index.ts`: Added `CreateAssignmentSchema`, `UpdateAssignmentSchema`, `CreatePracticeTaskSchema`, `UpdatePracticeTaskSchema`, `DeleteTaskSchema`, `CalculateWorkloadSchema`.
-   - `src/shared/types/index.ts`: Added `Assignment`, `PracticeTask`, `AssignmentProgress`, `WorkloadEstimate`.
-   - `src/shared/contracts/index.ts`: Registered `IPC_CHANNELS.PRACTICE`: `list-tasks`, `create-task`, `update-task`, `delete-task`, `list-assignments`, `create-assignment`, `update-assignment`, `delete-assignment`, `calculate-workload`.
-   - `src/preload/api.ts`: Implemented typed `WindowApi.practice` bridges.
-3. **Practice Repository**:
-   - `src/infrastructure/repositories/practiceRepository.ts`:
-     - SQLite CRUD operations for `practice_tasks`, `assignments`, and `assignment_progress` with course joins.
-     - Dynamic evaluation of overdue states based on due dates.
-   - Re-exported via `src/infrastructure/repositories/index.ts`.
-4. **IPC Handlers**:
-   - Registered handlers in `src/main/ipc/registerIpc.ts` for all practice and assignment operations with Zod validation.
-5. **Interactive UI (`PracticeView.tsx`)**:
-   - Summary cards: Pending, In Progress, Completed, Overdue.
-   - Interactive Workload Calculator widget with speed selector (1.0x to 2.0x) and buffer adjusters.
-   - Tab switching between Assignments and Practice Tasks.
-   - Filter by course dropdown.
-   - Create task/assignment modal with title, course, description, estimated minutes, and due date.
-   - Complete / Reopen status toggle, duration badges, and delete actions.
+   - `src/shared/types/index.ts`: Added `GamificationProfile`, `AchievementDefinition`, `LevelInfo`.
+   - `src/shared/contracts/index.ts`: Added `IPC_CHANNELS.REWARDS`: `get-profile`, `claim-reward`, `record-activity`.
+   - `src/preload/api.ts`: Implemented typed `WindowApi.rewards` bridges.
+3. **Reward Repository**:
+   - `src/infrastructure/repositories/rewardRepository.ts`:
+     - Achievement catalog auto-seeding in SQLite.
+     - `recordReward`: Idempotent XP granting via `UNIQUE(source_event_id)` constraint.
+     - `updateStreak`: Streak tracking with rest-day allowance.
+     - `getLearnerStats`: Aggregate statistics query across courses, lessons, and assignments.
+     - `checkAndUnlockAchievements`: Idempotently unlocks achievements and awards milestone XP.
+     - `getGamificationProfile`: Assembles full profile with level, streaks, badges catalog, and recent rewards history.
+4. **Automatic Hooking**:
+   - Hooked XP awarding into video lesson completion in `lesson:save-progress` (10 XP, `source_event_id: lesson-complete-<lessonId>`).
+   - Hooked XP awarding into assignment completion in `practice:update-assignment` (30 XP, `source_event_id: assignment-complete-<assignmentId>`).
+   - Updated `Header.tsx` to read live streak count and total XP from `window.api.rewards.getProfile()`.
+5. **Interactive UI (`RewardsView.tsx`)**:
+   - Profile Header Banner: Level badge, title, level progress bar, and total XP.
+   - KPI Cards: Total Experience, Active Streak with rest-day protection callout, and Milestones Unlocked.
+   - Badges & Milestones Catalog Grid: Unlocked vs Locked achievement cards with icons, points, and unlock dates.
+   - Recent XP History Log: Chronological log of recent reward events.
 
 ---
 
-### Phase 10: Missed-Session Rescheduling & Learning Debt Recovery
-1. **Pure TypeScript Rescheduling Engine**:
-   - `src/domain/scheduling/rescheduler.ts`:
-     - Preserves completed historical study logs prior to reference date.
-     - Detects past missed or partial sessions (`scheduledStart < today` and uncompleted).
-     - Calculates accumulated learning debt in minutes and hours.
-     - Supports 3 adaptive recovery strategies:
-       - `AUTO_REALLOCATE`: Sequentially shifts missed lessons into future active study days starting from today without overloading daily availability capacity.
-       - `EXTEND_DEADLINE`: Shifts target completion deadline outwards by required days at standard daily pace.
-       - `INCREASE_CAPACITY`: Calculates required extra daily minutes (or applies custom minutes) to maintain existing deadline.
-     - Generates updated schedule entries and previews changes.
-   - Re-exported via `src/domain/scheduling/index.ts`.
+### Phase 12: Analytics Dashboards & Workload Forecasting
+1. **Domain Analytics & Forecasting Engine**:
+   - `src/domain/analytics/forecasting.ts`:
+     - Time series generation with contiguous date slots.
+     - Study Consistency Score formula:
+       $$\text{Consistency} = \frac{\text{Active Study Days}}{\text{Planned Study Days}} \times 100$$
+     - Average daily pace calculation over rolling windows (7, 14, 30 days).
+     - Realistic course and overall completion date forecasting:
+       $$\text{Days Needed} = \lceil \frac{\text{Remaining Minutes}}{\text{Daily Study Velocity}} \rceil$$
+   - Re-exported via `src/domain/analytics/index.ts`.
 2. **Shared Schemas, Types & Contracts**:
-   - `src/shared/schemas/index.ts`: Added `ReschedulePlanSchema`.
-   - `src/shared/types/index.ts`: Defined `RescheduleStrategy`, `ReschedulePreview`.
-   - `src/shared/contracts/index.ts`: Added `IPC_CHANNELS.CALENDAR`: `PREVIEW_RESCHEDULE`, `APPLY_RESCHEDULE`.
-   - `src/preload/api.ts`: Implemented `calendar.previewReschedule` and `calendar.applyReschedule`.
-3. **Atomic Reschedule Persistence**:
-   - `ScheduleRepository.applyReschedulePlan()` in `src/infrastructure/repositories/scheduleRepository.ts`:
-     - Replaces scheduled entries and updates `learning_plans.target_date` inside an atomic SQLite transaction.
+   - `src/shared/types/index.ts`: Added `AnalyticsSummary`, `DailyStudyRecord`, `CourseCompletionTrend`.
+   - `src/shared/contracts/index.ts`: Registered `IPC_CHANNELS.ANALYTICS`: `get-summary`, `get-time-series`.
+   - `src/preload/api.ts`: Implemented typed `WindowApi.analytics` bridges.
+3. **Analytics Repository**:
+   - `src/infrastructure/repositories/analyticsRepository.ts`:
+     - Queries `learning_sessions`, `lesson_progress`, `schedule_entries`, and `courses`.
+     - Aggregates planned vs actual daily minutes time series.
+     - Evaluates consistency score, moving average study pace, and accumulated learning debt backlog.
+     - Evaluates course-by-course completion progress and projected completion dates.
+   - Re-exported via `src/infrastructure/repositories/index.ts`.
 4. **IPC Handlers**:
-   - Registered handlers in `src/main/ipc/registerIpc.ts` for preview and apply rescheduling.
-5. **Interactive UI Integration**:
-   - `src/renderer/src/features/calendar/RescheduleDialog.tsx`:
-     - Modal displaying exact learning debt callout.
-     - Strategy selector with custom minutes input for capacity boost.
-     - Live impact preview showing reallocated session counts, new deadline, and explanation.
-     - "Apply Reschedule" button committing updates atomically and refreshing timetable immediately.
-   - `src/renderer/src/features/calendar/CalendarView.tsx`:
-     - Quick "Reschedule" button next to "Behind: Xm Debt" badge when learning debt exists.
-   - `src/renderer/src/features/dashboard/DashboardView.tsx`:
-     - Prominent Learning Debt alert banner when active plan is behind, linking directly to Calendar Rescheduler.
+   - Registered handlers in `src/main/ipc/registerIpc.ts` for analytics summary and time series retrieval.
+5. **Interactive UI (`AnalyticsView.tsx`)**:
+   - Observation window selector: Last 7 Days, Last 14 Days, Last 30 Days.
+   - KPI metric cards: Total Active Time, Average Daily Pace, Study Consistency Score, Accumulated Debt.
+   - Daily Study Time BarChart with average daily pace reference line using Recharts.
+   - Planned vs Actual Cumulative Hours AreaChart using Recharts.
+   - Course Completion Trajectory Forecasts with progress bars and projected finish dates.
 
 ---
 
 ## 3. Files Created / Modified
-- `src/domain/practice/workload.ts` (New)
-- `src/domain/practice/index.ts` (New)
-- `src/domain/scheduling/rescheduler.ts` (New)
-- `src/domain/scheduling/index.ts` (Modified)
+- `src/domain/rewards/gamification.ts` (New)
+- `src/domain/rewards/index.ts` (New)
+- `src/domain/analytics/forecasting.ts` (New)
+- `src/domain/analytics/index.ts` (New)
 - `src/shared/types/index.ts` (Modified)
-- `src/shared/schemas/index.ts` (Modified)
 - `src/shared/contracts/index.ts` (Modified)
 - `src/preload/api.ts` (Modified)
-- `src/infrastructure/repositories/practiceRepository.ts` (New)
-- `src/infrastructure/repositories/scheduleRepository.ts` (Modified)
+- `src/infrastructure/repositories/rewardRepository.ts` (Rewritten / Enhanced)
+- `src/infrastructure/repositories/analyticsRepository.ts` (New)
 - `src/infrastructure/repositories/index.ts` (Modified)
 - `src/main/ipc/registerIpc.ts` (Modified)
-- `src/renderer/src/features/practice/PracticeView.tsx` (Modified)
-- `src/renderer/src/features/calendar/RescheduleDialog.tsx` (New)
-- `src/renderer/src/features/calendar/CalendarView.tsx` (Modified)
-- `src/renderer/src/features/dashboard/DashboardView.tsx` (Modified)
-- `tests/domain/workload.test.ts` (New)
-- `tests/domain/rescheduler.test.ts` (New)
-- `tests/repositories/practiceRepository.test.ts` (New)
-- `tests/repositories/rescheduling.test.ts` (New)
-- `tests/components/PracticeView.test.tsx` (New)
-- `tests/components/RescheduleDialog.test.tsx` (New)
-- `tests/contracts/schemas.test.ts` (Modified)
+- `src/renderer/src/features/rewards/RewardsView.tsx` (Rewritten / Enhanced)
+- `src/renderer/src/features/analytics/AnalyticsView.tsx` (Rewritten / Enhanced)
+- `src/renderer/src/components/layout/Header.tsx` (Modified)
+- `tests/domain/gamification.test.ts` (New)
+- `tests/domain/analytics.test.ts` (New)
+- `tests/repositories/rewardProfile.test.ts` (New)
+- `tests/repositories/analyticsRepository.test.ts` (New)
+- `tests/components/RewardsView.test.tsx` (New)
+- `tests/components/AnalyticsView.test.tsx` (New)
 - `docs/IMPLEMENTATION_PLAN.md` (Updated)
-- `docs/DECISIONS.md` (Updated - ADR-015 and ADR-016 added)
+- `docs/DECISIONS.md` (Updated - ADR-017 and ADR-018 added)
 - `docs/KNOWN_ISSUES.md` (Updated)
 - `docs/SESSION_HANDOFF.md` (Updated)
 
@@ -106,15 +121,15 @@
 
 ## 4. Test Results & Verification
 - **Typecheck**: `npm run typecheck` -> 0 errors.
-- **Unit & Integration Tests**: `npm run test` -> 33 test suites, 160 passed, 0 failed.
+- **Unit & Integration Tests**: `npm run test` -> 39 test suites, 191 passed, 0 failed.
 - **Production Build**: `npm run build` -> Clean SSR, preload, and renderer bundles.
 - **Electron Launch**: `npx electron . --test-launch` -> Initialized database, registered media protocol, clean exit.
 
 ---
 
-## 5. Instructions for Next Session (Phase 11)
-- **Target Milestone**: Phase 11 - Analytics, Learning Streaks, Heatmap & Gamification (XP / Level System).
+## 5. Instructions for Next Session (Phase 13)
+- **Target Milestone**: Phase 13 - System Hardening, Edge-Case Verification & Release Packaging.
 - **Key Tasks**:
-  1. Calculate consecutive daily study streaks and total hours learned.
-  2. Implement year-grid activity heatmap (GitHub/Udemy style).
-  3. Wire idempotent XP awards and level progressions into `RewardsView.tsx` and `AnalyticsView.tsx`.
+  1. Test edge cases: empty libraries, zero available minutes, long course durations, missing media files.
+  2. Perform cross-platform asset and build packaging verification (`electron-builder`).
+  3. Validate final end-to-end user workflows from course import to playback, study scheduling, practice tasks, gamification, and analytics.

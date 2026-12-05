@@ -21,14 +21,17 @@ import {
   UpdatePracticeTaskSchema,
 } from '../../shared/schemas'
 import type {
+  AnalyticsSummary,
   AppSettings,
   Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
   CourseSectionDetail,
+  DailyStudyRecord,
   DashboardOverview,
   FeasibilityReport,
+  GamificationProfile,
   LearningPlan,
   LessonProgress,
   PracticeTask,
@@ -41,16 +44,19 @@ import type {
 import { logger } from '../services/logger'
 import type { AppDatabase } from '../database/connection'
 import {
+  AnalyticsRepository,
   AvailabilityRepository,
   CourseRepository,
   PracticeRepository,
   ProgressRepository,
+  RewardRepository,
   ScheduleRepository,
   SettingsRepository,
 } from '../../infrastructure/repositories'
 import { CourseImportService } from '../services/courseImportService'
 import { generateSchedule, formatIsoDate, type SchedulableLesson } from '../../domain/scheduling/scheduler'
 import { rescheduleStudyPlan } from '../../domain/scheduling/rescheduler'
+import { XP_AWARDS } from '../../domain/rewards'
 
 export function registerIpcHandlers(db: AppDatabase): void {
   const courseRepo = new CourseRepository(db)
@@ -59,6 +65,8 @@ export function registerIpcHandlers(db: AppDatabase): void {
   const availabilityRepo = new AvailabilityRepository(db)
   const scheduleRepo = new ScheduleRepository(db)
   const practiceRepo = new PracticeRepository(db)
+  const rewardRepo = new RewardRepository(db)
+  const analyticsRepo = new AnalyticsRepository(db)
   const importService = new CourseImportService(db)
 
   // APP: GET_INFO
@@ -324,6 +332,23 @@ export function registerIpcHandlers(db: AppDatabase): void {
           parseResult.data.interval.endSeconds
         )
       }
+
+      // Record daily activity & streak
+      const todayDate = new Date().toISOString().split('T')[0]
+      rewardRepo.updateStreak(todayDate)
+
+      // Award XP if completed (idempotent via unique sourceEventId)
+      if (progress.completed) {
+        rewardRepo.recordReward({
+          rewardType: 'LESSON_COMPLETE',
+          points: XP_AWARDS.LESSON_COMPLETE,
+          sourceEventId: `lesson-complete-${parseResult.data.lessonId}`,
+        })
+      }
+
+      // Re-evaluate achievements
+      rewardRepo.checkAndUnlockAchievements(todayDate)
+
       return { success: true, data: progress }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
@@ -851,6 +876,19 @@ export function registerIpcHandlers(db: AppDatabase): void {
 
       try {
         const assignment = practiceRepo.updateAssignment(parseResult.data)
+
+        // If completed, award assignment completion XP idempotently and update streak
+        if (assignment.status === 'COMPLETED') {
+          const todayDate = new Date().toISOString().split('T')[0]
+          rewardRepo.updateStreak(todayDate)
+          rewardRepo.recordReward({
+            rewardType: 'ASSIGNMENT_COMPLETE',
+            points: XP_AWARDS.ASSIGNMENT_COMPLETE,
+            sourceEventId: `assignment-complete-${assignment.id}`,
+          })
+          rewardRepo.checkAndUnlockAchievements(todayDate)
+        }
+
         return { success: true, data: assignment }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err)
@@ -910,6 +948,110 @@ export function registerIpcHandlers(db: AppDatabase): void {
         const message = err instanceof Error ? err.message : String(err)
         logger.error({ error: message }, 'Failed to calculate workload')
         return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // ==========================================
+  // REWARDS & GAMIFICATION IPC HANDLERS
+  // ==========================================
+
+  // REWARDS: GET_PROFILE
+  ipcMain.handle(IPC_CHANNELS.REWARDS.GET_PROFILE, async (): Promise<ApiResponse<GamificationProfile>> => {
+    try {
+      const todayDate = new Date().toISOString().split('T')[0]
+      const profile = rewardRepo.getGamificationProfile(todayDate)
+      return { success: true, data: profile }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Failed to get gamification profile')
+      return { success: false, error: { code: 'REWARD_ERROR', message } }
+    }
+  })
+
+  // REWARDS: CLAIM_REWARD
+  ipcMain.handle(
+    IPC_CHANNELS.REWARDS.CLAIM_REWARD,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      if (!input || typeof input !== 'object') {
+        return {
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Invalid reward payload' },
+        }
+      }
+      const data = input as { rewardType?: string; points?: number; sourceEventId?: string }
+      if (!data.rewardType || typeof data.points !== 'number' || !data.sourceEventId) {
+        return {
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Missing reward parameters' },
+        }
+      }
+
+      try {
+        const awarded = rewardRepo.recordReward({
+          rewardType: data.rewardType,
+          points: data.points,
+          sourceEventId: data.sourceEventId,
+        })
+        return { success: true, data: awarded }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to claim reward')
+        return { success: false, error: { code: 'REWARD_ERROR', message } }
+      }
+    }
+  )
+
+  // REWARDS: RECORD_ACTIVITY
+  ipcMain.handle(
+    IPC_CHANNELS.REWARDS.RECORD_ACTIVITY,
+    async (_event, input?: unknown): Promise<ApiResponse<GamificationProfile>> => {
+      try {
+        const req = input as { date?: string } | undefined
+        const targetDate = req?.date ?? new Date().toISOString().split('T')[0]
+        rewardRepo.updateStreak(targetDate)
+        const profile = rewardRepo.getGamificationProfile(targetDate)
+        return { success: true, data: profile }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to record activity')
+        return { success: false, error: { code: 'REWARD_ERROR', message } }
+      }
+    }
+  )
+
+  // ==========================================
+  // ANALYTICS & FORECASTING IPC HANDLERS
+  // ==========================================
+
+  // ANALYTICS: GET_SUMMARY
+  ipcMain.handle(
+    IPC_CHANNELS.ANALYTICS.GET_SUMMARY,
+    async (_event, days?: unknown): Promise<ApiResponse<AnalyticsSummary>> => {
+      try {
+        const daysCount = typeof days === 'number' && days > 0 ? days : 14
+        const summary = analyticsRepo.getAnalyticsSummary(daysCount)
+        return { success: true, data: summary }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to get analytics summary')
+        return { success: false, error: { code: 'ANALYTICS_ERROR', message } }
+      }
+    }
+  )
+
+  // ANALYTICS: GET_TIME_SERIES
+  ipcMain.handle(
+    IPC_CHANNELS.ANALYTICS.GET_TIME_SERIES,
+    async (_event, days?: unknown): Promise<ApiResponse<DailyStudyRecord[]>> => {
+      try {
+        const daysCount = typeof days === 'number' && days > 0 ? days : 14
+        const series = analyticsRepo.getTimeSeries(daysCount)
+        return { success: true, data: series }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to get analytics time series')
+        return { success: false, error: { code: 'ANALYTICS_ERROR', message } }
       }
     }
   )

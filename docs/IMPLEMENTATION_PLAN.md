@@ -281,10 +281,73 @@
 
 ---
 
-## Next Milestone: Phase 11
-- **Objective**: Analytics, Learning Streaks, Heatmap, and Gamification XP / Level System.
+## Phase 11: Gamification (XP, Levels, Streaks & Achievements)
+- [x] Domain Gamification Rules & Algorithms:
+  - `src/domain/rewards/gamification.ts`:
+    - Configured standard XP award values: LESSON_COMPLETE (10 XP), SECTION_COMPLETE (50 XP), ASSIGNMENT_COMPLETE (30 XP), DAILY_GOAL (20 XP), STREAK_7_DAYS (100 XP), COURSE_COMPLETE (500 XP).
+    - Quadratic level calculation formula $\text{Level} = \lfloor \sqrt{\text{totalXP} / 100} \rfloor + 1$ with level progress percentage and XP required for next level.
+    - Rest-day aware streak calculation preserving streaks when non-study days are designated rest days, and resetting to 1 when expected study days are missed.
+    - Idempotent achievements evaluation engine with predefined catalog ('first-step', 'first-lesson', 'streak-3', 'streak-7', 'course-finisher', 'assignment-ace', 'speed-demon', 'dedicated-learner').
+  - Re-exported via `src/domain/rewards/index.ts`.
+- [x] Shared validation schemas, types, and IPC contracts:
+  - `src/shared/types/index.ts`: added `GamificationProfile`, `AchievementDefinition`, `LevelInfo`.
+  - `src/shared/contracts/index.ts`: added `IPC_CHANNELS.REWARDS` (`GET_PROFILE`, `CLAIM_REWARD`, `RECORD_ACTIVITY`), and typed `WindowApi.rewards` methods.
+  - Implemented typed bridge methods in `src/preload/api.ts`.
+- [x] Reward repository enhancement in `src/infrastructure/repositories/rewardRepository.ts`:
+  - Catalog seeding for achievements.
+  - Strictly idempotent XP awarding via UNIQUE constraint on `source_event_id`.
+  - Rest-day aware streak progression and SQLite queries for aggregate learner stats.
+  - Automatic achievement unlocking with bonus XP grant.
+  - `getGamificationProfile` returning total XP, level progression, streaks, catalog, and recent rewards log.
+- [x] Automatic event hooking into video progress saving (`lesson:save-progress`) and assignment updates (`practice:update-assignment`).
+- [x] Interactive UI Integration:
+  - `src/renderer/src/features/rewards/RewardsView.tsx`: Profile header banner, Level progress bar, KPI metric cards, Badges catalog grid, and recent XP activity log.
+  - `src/renderer/src/components/layout/Header.tsx`: live streak count and total XP indicators.
+- [x] Automated test suites:
+  - `tests/domain/gamification.test.ts` (12 tests): verifies XP awarding math, level progression, rest-day streak preservation, and achievement triggers.
+  - `tests/repositories/rewardProfile.test.ts` (3 tests): verifies SQLite profile generation, idempotent deduplication, and achievement unlocks.
+  - `tests/components/RewardsView.test.tsx` (3 tests): verifies component rendering, level progress, streak cards, and achievement badges.
+
+---
+
+## Phase 12: Analytics Dashboards & Workload Forecasting
+- [x] Domain Analytics & Forecasting Engine:
+  - `src/domain/analytics/forecasting.ts`:
+    - Daily active study time aggregation and time series generation.
+    - Planned vs Actual study comparison.
+    - Study Consistency Score formula: $\text{Consistency} = \frac{\text{Active Study Days}}{\text{Planned Study Days}} \times 100$.
+    - Dynamic course completion date forecasting based on average daily pace over observation windows.
+  - Re-exported via `src/domain/analytics/index.ts`.
+- [x] Shared validation schemas, types, and IPC contracts:
+  - `src/shared/types/index.ts`: added `AnalyticsSummary`, `DailyStudyRecord`, `CourseCompletionTrend`.
+  - `src/shared/contracts/index.ts`: added `IPC_CHANNELS.ANALYTICS` (`GET_SUMMARY`, `GET_TIME_SERIES`) and typed `WindowApi.analytics` methods.
+  - Implemented typed bridge methods in `src/preload/api.ts`.
+- [x] Analytics repository in `src/infrastructure/repositories/analyticsRepository.ts`:
+  - Queries `learning_sessions`, `lesson_progress`, `schedule_entries`, and `courses`.
+  - Aggregates daily actual vs planned study minutes time series.
+  - Computes course-by-course completion progress and projected completion dates.
+  - Calculates accumulated learning debt backlog from missed schedule entries.
+  - Re-exported via `src/infrastructure/repositories/index.ts`.
+- [x] Registered IPC handlers in `src/main/ipc/registerIpc.ts` for analytics summary and time series retrieval.
+- [x] Interactive UI Integration:
+  - `src/renderer/src/features/analytics/AnalyticsView.tsx`:
+    - Observation window selector (7, 14, 30 days).
+    - KPI metric cards (Total Active Time, Average Daily Pace, Study Consistency Score, Accumulated Debt).
+    - Daily Study Time BarChart with average pace reference line using Recharts.
+    - Planned vs Actual Cumulative Hours AreaChart using Recharts.
+    - Course Completion Trajectory Forecasts with progress bars and projected finish dates.
+- [x] Automated test suites:
+  - `tests/domain/analytics.test.ts` (9 tests): verifies pace calculation, consistency scoring, finish date projection, and date slot generation.
+  - `tests/repositories/analyticsRepository.test.ts` (2 tests): verifies SQLite time series queries and analytics summary aggregation.
+  - `tests/components/AnalyticsView.test.tsx` (2 tests): verifies metric cards, forecast callouts, and chart containers.
+- [x] Full validation: 191 passing tests across 39 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+
+---
+
+## Next Milestone: Phase 13
+- **Objective**: Full System Hardening, End-to-End Workflow Verification, Performance Optimization, and Release Readiness.
 - **Scope**:
-  - Implement streak tracking and activity heatmaps domain logic.
-  - Complete Analytics and Achievements views.
-  - Ensure idempotent XP reward grants and persistent level progressions.
+  - Verification across edge cases (empty states, missing files, corrupted media, large course libraries).
+  - Production packaging and platform installer verification.
+  - Final documentation review and polish.
 

@@ -153,6 +153,63 @@ export interface LearningStreak {
   lastActivityDate: string
 }
 
+export interface AchievementDefinition {
+  id: string
+  title: string
+  description: string
+  points: number
+  badgeIcon: string
+  unlocked: boolean
+  unlockedAt?: string | null
+}
+
+export interface LevelInfo {
+  level: number
+  title: string
+  currentLevelXp: number
+  xpForNextLevel: number
+  progressPercentage: number
+}
+
+export interface GamificationProfile {
+  totalXp: number
+  levelInfo: LevelInfo
+  streak: LearningStreak
+  restDays: number[]
+  achievements: AchievementDefinition[]
+  recentRewards: Reward[]
+}
+
+export interface DailyStudyRecord {
+  date: string
+  dayLabel: string
+  actualMinutes: number
+  plannedMinutes: number
+}
+
+export interface CourseCompletionTrend {
+  courseId: string
+  courseTitle: string
+  totalDurationMinutes: number
+  completedMinutes: number
+  remainingMinutes: number
+  completionPercentage: number
+  projectedFinishDate: string | null
+  dailyPaceMinutes: number
+}
+
+export interface AnalyticsSummary {
+  totalActiveMinutes: number
+  totalActiveHours: number
+  averageDailyMinutes: number
+  consistencyScore: number
+  learningDebtMinutes: number
+  learningDebtHours: number
+  projectedOverallFinishDate: string | null
+  timeSeries: DailyStudyRecord[]
+  coursesTrend: CourseCompletionTrend[]
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'
   defaultPlaybackSpeed: number

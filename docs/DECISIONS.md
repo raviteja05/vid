@@ -170,3 +170,34 @@
   3. UI integration via `RescheduleDialog`: interactive strategy selector with live material impact preview and instant atomic execution. Dashboard and Calendar views display learning debt alerts when status is `BEHIND`.
 - **Consequences**: Flexible, guilt-free learning debt recovery that prevents schedule abandonment while preserving completed session integrity.
 
+---
+
+## ADR-017: Gamification System, Quadratic Level Scaling & Rest-Day Aware Streaks
+- **Status**: Accepted
+- **Context**: Sustained self-paced learning requires positive reinforcement without patronizing gimmicks or fragile sync states. Learning streaks frequently break due to planned rest days, causing learner frustration and churn. Earned achievements and XP must be strictly idempotent to avoid duplicate awards when re-saving lesson progress or reloading data.
+- **Decision**:
+  1. Implement a pure domain reward engine in `src/domain/rewards/gamification.ts`:
+     - Standard XP table: `LESSON_COMPLETE` (10 XP), `SECTION_COMPLETE` (50 XP), `ASSIGNMENT_COMPLETE` (30 XP), `DAILY_GOAL` (20 XP), `STREAK_7_DAYS` (100 XP), `COURSE_COMPLETE` (500 XP).
+     - Quadratic level progression formula: $\text{Level} = \lfloor \sqrt{\text{totalXP} / 100} \rfloor + 1$.
+     - Rest-day aware streak calculation: skips occurring exclusively on user-designated rest days maintain active streak continuity. Non-rest missed days reset streak to 1 while preserving all-time longest streak records.
+     - Achievement catalog with pure idempotent evaluator `evaluateAchievements`.
+  2. Database idempotency via SQLite `UNIQUE(source_event_id)` on `rewards` and `UNIQUE(achievement_id)` on `user_achievements`.
+  3. Automatic event hooks in `lesson:save-progress` and `practice:update-assignment`.
+  4. Rich UI in `RewardsView.tsx` and live streak/XP indicators in `Header.tsx`.
+- **Consequences**: Deterministic, tamper-resistant progression system that respects designated rest days and never retroactively erases earned progress.
+
+---
+
+## ADR-018: Study Consistency Scoring and Velocity-Based Course Forecasting
+- **Status**: Accepted
+- **Context**: Static course completion estimates fail when learners study at variable daily speeds or experience unpredictable schedules. Learners need honest, data-driven completion forecasting extrapolated from actual empirical study velocity.
+- **Decision**:
+  1. Implement analytics and forecasting algorithms in `src/domain/analytics/forecasting.ts`:
+     - Consistency score: active study days divided by planned study days ($\times 100$).
+     - Moving average daily pace calculated across configurable observation windows (7, 14, 30 days).
+     - Dynamic finish date projection: $\text{Days Needed} = \lceil \frac{\text{Remaining Minutes}}{\text{Daily Study Velocity}} \rceil$.
+  2. Implement SQLite time series aggregation in `AnalyticsRepository.getTimeSeries` and `getAnalyticsSummary` joining `learning_sessions`, `lesson_progress`, `schedule_entries`, and `courses`.
+  3. Rich Recharts visualizations in `AnalyticsView.tsx`: Daily Study Time BarChart with average pace reference line, Planned vs Actual Cumulative Hours AreaChart, and Course Trajectory Progress bars.
+- **Consequences**: Accurate, honest forecasting based on verified study history rather than wishful static calendar dates.
+
+
