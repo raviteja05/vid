@@ -65,6 +65,8 @@ function formatDateKey(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
+import { RescheduleDialog } from './RescheduleDialog'
+
 export const CalendarView: React.FC = () => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date())
   const [viewMode, setViewMode] = useState<ViewMode>('week')
@@ -78,6 +80,7 @@ export const CalendarView: React.FC = () => {
 
   // Plan Generator Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState<boolean>(false)
+  const [isRescheduleOpen, setIsRescheduleOpen] = useState<boolean>(false)
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState<string>('')
   const [planTitle, setPlanTitle] = useState<string>('')
@@ -518,13 +521,22 @@ export const CalendarView: React.FC = () => {
                   </span>
                 )}
                 {planStatus.status === 'BEHIND' && (
-                  <span
-                    data-testid="status-badge"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Behind: {planStatus.learningDebtMinutes}m Debt</span>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      data-testid="status-badge"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      <span>Behind: {planStatus.learningDebtMinutes}m Debt</span>
+                    </span>
+                    <button
+                      onClick={() => setIsRescheduleOpen(true)}
+                      data-testid="open-reschedule-button"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition-all cursor-pointer"
+                    >
+                      <span>Reschedule</span>
+                    </button>
+                  </div>
                 )}
 
                 {/* Feasibility Badge */}
@@ -1201,6 +1213,18 @@ export const CalendarView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Reschedule Dialog Modal */}
+      {isRescheduleOpen && planStatus && (
+        <RescheduleDialog
+          isOpen={isRescheduleOpen}
+          onClose={() => setIsRescheduleOpen(false)}
+          planStatus={planStatus}
+          onRescheduleApplied={async () => {
+            await refreshCalendarData()
+          }}
+        />
       )}
     </div>
   )

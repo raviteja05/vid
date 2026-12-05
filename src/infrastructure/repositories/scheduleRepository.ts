@@ -335,4 +335,48 @@ export class ScheduleRepository {
       completedLessons: completedCourseLessons,
     })
   }
+
+  /**
+   * Applies rescheduling updates atomically in SQLite:
+   * 1. Replaces or inserts schedule entries for the plan.
+   * 2. Updates plan's targetDate if extended or modified.
+   */
+  applyReschedulePlan(
+    planId: string,
+    updatedEntries: ScheduleEntry[],
+    newTargetDate?: string | null
+  ): void {
+    this.db.transaction((tx) => {
+      // If new targetDate is provided, update learning_plans
+      if (newTargetDate !== undefined) {
+        tx.update(learningPlans)
+          .set({ targetDate: newTargetDate })
+          .where(eq(learningPlans.id, planId))
+          .run()
+      }
+
+      // Delete existing entries for this plan
+      tx.delete(scheduleEntries).where(eq(scheduleEntries.planId, planId)).run()
+
+      // Re-insert updated entries
+      for (const entry of updatedEntries) {
+        const entryId = entry.id || randomUUID()
+        tx.insert(scheduleEntries)
+          .values({
+            id: entryId,
+            planId,
+            courseId: entry.courseId,
+            lessonId: entry.lessonId ?? null,
+            taskId: entry.taskId ?? null,
+            entryType: entry.entryType,
+            scheduledStart: entry.scheduledStart,
+            scheduledEnd: entry.scheduledEnd,
+            estimatedMinutes: entry.estimatedMinutes,
+            actualMinutes: entry.actualMinutes ?? 0,
+            status: entry.status ?? 'PLANNED',
+          })
+          .run()
+      }
+    })
+  }
 }

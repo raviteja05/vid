@@ -9,9 +9,11 @@ import {
   TrendingUp,
   RotateCcw,
   Sparkles,
+  AlertTriangle,
+  Calendar,
 } from 'lucide-react'
 import { useNavigationStore } from '../../stores/navigationStore'
-import type { DashboardOverview } from '../../../../shared/types'
+import type { DashboardOverview, SchedulePlanStatus } from '../../../../shared/types'
 
 function formatSecondsToHrsMins(seconds: number): string {
   if (!seconds || seconds <= 0) return '0h 0m'
@@ -55,6 +57,7 @@ export const DashboardView: React.FC = () => {
   const openPlayer = useNavigationStore((s) => s.openPlayer)
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
+  const [planStatus, setPlanStatus] = useState<SchedulePlanStatus | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -62,10 +65,21 @@ export const DashboardView: React.FC = () => {
 
     async function loadDashboard() {
       try {
+        const promises: Promise<any>[] = []
         if (window.api && window.api.stats) {
-          const res = await window.api.stats.getDashboard()
-          if (mounted && res.success && res.data) {
-            setOverview(res.data)
+          promises.push(window.api.stats.getDashboard())
+        }
+        if (window.api && window.api.calendar) {
+          promises.push(window.api.calendar.getPlanStatus())
+        }
+
+        const [statsRes, planRes] = await Promise.all(promises)
+        if (mounted) {
+          if (statsRes?.success && statsRes.data) {
+            setOverview(statsRes.data)
+          }
+          if (planRes?.success && planRes.data) {
+            setPlanStatus(planRes.data)
           }
         }
       } catch (err) {
@@ -112,20 +126,49 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center gap-3 pt-2">
             <button
               onClick={() => setCurrentTab('courses')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all cursor-pointer"
             >
               <FolderPlus className="w-4 h-4" />
               <span>Import Course</span>
             </button>
             <button
               onClick={() => setCurrentTab('settings')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-all cursor-pointer"
             >
               <span>View System Settings</span>
             </button>
           </div>
         </div>
       </div>
+
+      {/* Learning Debt / Behind Alert Banner */}
+      {planStatus && planStatus.status === 'BEHIND' && planStatus.learningDebtMinutes > 0 && (
+        <div
+          data-testid="dashboard-debt-alert"
+          className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-rose-300">
+                You have {planStatus.learningDebtMinutes} minutes ({planStatus.learningDebtHours} hrs) of Learning Debt
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Missed sessions detected in active plan &quot;{planStatus.planTitle}&quot;. Use the auto-rescheduler to recover without overloading.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setCurrentTab('calendar')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-all self-start sm:self-center cursor-pointer shrink-0"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Open Calendar Rescheduler</span>
+          </button>
+        </div>
+      )}
 
       {/* Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

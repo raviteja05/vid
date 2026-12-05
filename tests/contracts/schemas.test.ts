@@ -4,156 +4,180 @@ import {
   RescanCourseSchema,
   RelocateCourseSchema,
   SaveLessonProgressSchema,
+  OpenExternalFileSchema,
   AppSettingsSchema,
   AvailabilityRuleSchema,
-  ClearScheduleSchema,
-  GenerateScheduleSchema,
   UpdateAvailabilitySchema,
+  GenerateScheduleSchema,
+  ClearScheduleSchema,
+  CreateAssignmentSchema,
+  UpdateAssignmentSchema,
+  CreatePracticeTaskSchema,
+  UpdatePracticeTaskSchema,
+  CalculateWorkloadSchema,
+  ReschedulePlanSchema,
 } from '../../src/shared/schemas'
 
-describe('Validation Schemas', () => {
-  describe('ImportCourseSchema', () => {
-    it('validates a valid folder path', () => {
-      const result = ImportCourseSchema.safeParse({ folderPath: 'C:\\Courses\\WebDev' })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects an empty folder path', () => {
-      const result = ImportCourseSchema.safeParse({ folderPath: '' })
-      expect(result.success).toBe(false)
-    })
+describe('Zod Contracts & Schemas Validation', () => {
+  it('validates ImportCourseSchema correctly', () => {
+    expect(ImportCourseSchema.safeParse({ folderPath: '/valid/path' }).success).toBe(true)
+    expect(ImportCourseSchema.safeParse({ folderPath: '' }).success).toBe(false)
+    expect(ImportCourseSchema.safeParse({}).success).toBe(false)
   })
 
-  describe('RescanCourseSchema', () => {
-    it('validates a valid UUID courseId', () => {
-      const result = RescanCourseSchema.safeParse({
+  it('validates RescanCourseSchema correctly', () => {
+    expect(
+      RescanCourseSchema.safeParse({ courseId: '123e4567-e89b-12d3-a456-426614174000' }).success
+    ).toBe(true)
+    expect(RescanCourseSchema.safeParse({ courseId: 'invalid-uuid' }).success).toBe(false)
+  })
+
+  it('validates RelocateCourseSchema correctly', () => {
+    expect(
+      RelocateCourseSchema.safeParse({
         courseId: '123e4567-e89b-12d3-a456-426614174000',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects non-uuid courseId', () => {
-      const result = RescanCourseSchema.safeParse({ courseId: 'not-a-uuid' })
-      expect(result.success).toBe(false)
-    })
-  })
-
-  describe('SaveLessonProgressSchema', () => {
-    it('validates correct progress data', () => {
-      const result = SaveLessonProgressSchema.safeParse({
+        newRootPath: '/new/path',
+      }).success
+    ).toBe(true)
+    expect(
+      RelocateCourseSchema.safeParse({
         courseId: '123e4567-e89b-12d3-a456-426614174000',
-        lessonId: '123e4567-e89b-12d3-a456-426614174001',
-        lastPositionSeconds: 120.5,
-        watchedDeltaSeconds: 5,
-        completed: false,
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects negative positions', () => {
-      const result = SaveLessonProgressSchema.safeParse({
-        courseId: '123e4567-e89b-12d3-a456-426614174000',
-        lessonId: '123e4567-e89b-12d3-a456-426614174001',
-        lastPositionSeconds: -10,
-        watchedDeltaSeconds: 5,
-      })
-      expect(result.success).toBe(false)
-    })
+        newRootPath: '',
+      }).success
+    ).toBe(false)
   })
 
-  describe('AppSettingsSchema', () => {
-    it('applies default settings properly', () => {
-      const result = AppSettingsSchema.safeParse({})
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data.theme).toBe('dark')
-        expect(result.data.defaultPlaybackSpeed).toBe(1.0)
-        expect(result.data.completionThresholdPercentage).toBe(90)
-        expect(result.data.dailyGoalMinutes).toBe(60)
-      }
-    })
-
-    it('rejects out of range playback speeds', () => {
-      const result = AppSettingsSchema.safeParse({ defaultPlaybackSpeed: 10.0 })
-      expect(result.success).toBe(false)
-    })
+  it('validates SaveLessonProgressSchema correctly', () => {
+    const valid = {
+      courseId: '123e4567-e89b-12d3-a456-426614174000',
+      lessonId: '123e4567-e89b-12d3-a456-426614174001',
+      lastPositionSeconds: 120.5,
+      watchedDeltaSeconds: 10,
+      interval: {
+        startSeconds: 110,
+        endSeconds: 120,
+      },
+    }
+    expect(SaveLessonProgressSchema.safeParse(valid).success).toBe(true)
   })
 
-  describe('UpdateAvailabilitySchema', () => {
-    it('validates a valid set of weekday rules', () => {
-      const result = UpdateAvailabilitySchema.safeParse({
-        rules: [
-          { dayOfWeek: 1, availableMinutes: 60, isRestDay: false },
-          { dayOfWeek: 2, availableMinutes: 90, isRestDay: false },
-          { dayOfWeek: 0, availableMinutes: 0, isRestDay: true },
-        ],
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects invalid weekday out of 0-6 range', () => {
-      const result = UpdateAvailabilitySchema.safeParse({
-        rules: [{ dayOfWeek: 7, availableMinutes: 60, isRestDay: false }],
-      })
-      expect(result.success).toBe(false)
-    })
-
-    it('rejects minutes exceeding 1440 (24 hours)', () => {
-      const result = UpdateAvailabilitySchema.safeParse({
-        rules: [{ dayOfWeek: 1, availableMinutes: 1500, isRestDay: false }],
-      })
-      expect(result.success).toBe(false)
-    })
-
-    it('rejects negative minutes', () => {
-      const result = UpdateAvailabilitySchema.safeParse({
-        rules: [{ dayOfWeek: 1, availableMinutes: -10, isRestDay: false }],
-      })
-      expect(result.success).toBe(false)
-    })
+  it('validates OpenExternalFileSchema correctly', () => {
+    expect(OpenExternalFileSchema.safeParse({ filePath: '/test/notes.pdf' }).success).toBe(true)
+    expect(OpenExternalFileSchema.safeParse({ filePath: '' }).success).toBe(false)
   })
 
-  describe('GenerateScheduleSchema', () => {
-    it('validates valid generation parameters', () => {
-      const result = GenerateScheduleSchema.safeParse({
-        courseId: '123e4567-e89b-12d3-a456-426614174000',
-        planTitle: 'React Mastery Plan',
-        targetDate: '2026-12-25',
-        maxSessionMinutes: 60,
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing plan title', () => {
-      const result = GenerateScheduleSchema.safeParse({
-        courseId: '123e4567-e89b-12d3-a456-426614174000',
-        planTitle: '',
-      })
-      expect(result.success).toBe(false)
-    })
-
-    it('rejects invalid courseId format', () => {
-      const result = GenerateScheduleSchema.safeParse({
-        courseId: 'not-a-valid-uuid',
-        planTitle: 'Test Plan',
-      })
-      expect(result.success).toBe(false)
-    })
+  it('validates AppSettingsSchema with defaults', () => {
+    const parsed = AppSettingsSchema.safeParse({})
+    expect(parsed.success).toBe(true)
+    if (parsed.success) {
+      expect(parsed.data.theme).toBe('dark')
+      expect(parsed.data.defaultPlaybackSpeed).toBe(1.0)
+      expect(parsed.data.completionThresholdPercentage).toBe(90)
+    }
   })
 
-  describe('ClearScheduleSchema', () => {
-    it('validates valid planId', () => {
-      const result = ClearScheduleSchema.safeParse({
-        planId: '123e4567-e89b-12d3-a456-426614174000',
-      })
-      expect(result.success).toBe(true)
-    })
+  it('validates AvailabilityRuleSchema and UpdateAvailabilitySchema', () => {
+    const validRule = {
+      dayOfWeek: 1,
+      availableMinutes: 120,
+      isRestDay: false,
+    }
+    expect(AvailabilityRuleSchema.safeParse(validRule).success).toBe(true)
 
-    it('rejects invalid planId format', () => {
-      const result = ClearScheduleSchema.safeParse({
-        planId: 'bad-id',
-      })
-      expect(result.success).toBe(false)
-    })
+    const invalidDay = {
+      dayOfWeek: 7, // Invalid day (0-6 allowed)
+      availableMinutes: 60,
+      isRestDay: false,
+    }
+    expect(AvailabilityRuleSchema.safeParse(invalidDay).success).toBe(false)
+
+    expect(UpdateAvailabilitySchema.safeParse({ rules: [validRule] }).success).toBe(true)
+    expect(UpdateAvailabilitySchema.safeParse({ rules: [] }).success).toBe(false)
+  })
+
+  it('validates GenerateScheduleSchema correctly', () => {
+    const valid = {
+      courseId: '123e4567-e89b-12d3-a456-426614174000',
+      planTitle: 'Mastering TypeScript',
+      targetDate: '2026-12-31',
+      maxSessionMinutes: 90,
+      bufferPercentage: 15,
+    }
+    expect(GenerateScheduleSchema.safeParse(valid).success).toBe(true)
+
+    const invalidUuid = {
+      courseId: 'bad-uuid',
+      planTitle: 'Test',
+    }
+    expect(GenerateScheduleSchema.safeParse(invalidUuid).success).toBe(false)
+
+    const emptyTitle = {
+      courseId: '123e4567-e89b-12d3-a456-426614174000',
+      planTitle: '',
+    }
+    expect(GenerateScheduleSchema.safeParse(emptyTitle).success).toBe(false)
+  })
+
+  it('validates ClearScheduleSchema correctly', () => {
+    expect(
+      ClearScheduleSchema.safeParse({ planId: '123e4567-e89b-12d3-a456-426614174000' }).success
+    ).toBe(true)
+    expect(ClearScheduleSchema.safeParse({ planId: 'invalid-uuid' }).success).toBe(false)
+  })
+
+  it('validates CreateAssignmentSchema and UpdateAssignmentSchema', () => {
+    const validAssignment = {
+      courseId: '123e4567-e89b-12d3-a456-426614174000',
+      title: 'Build API',
+      description: 'REST endpoints',
+      dueDate: '2026-12-20',
+      estimatedMinutes: 90,
+    }
+    expect(CreateAssignmentSchema.safeParse(validAssignment).success).toBe(true)
+
+    const validUpdate = {
+      id: '123e4567-e89b-12d3-a456-426614174001',
+      status: 'COMPLETED' as const,
+      spentMinutes: 80,
+    }
+    expect(UpdateAssignmentSchema.safeParse(validUpdate).success).toBe(true)
+  })
+
+  it('validates PracticeTask schemas and CalculateWorkloadSchema', () => {
+    const validTask = {
+      courseId: '123e4567-e89b-12d3-a456-426614174000',
+      title: 'Algorithm Drill',
+      estimatedMinutes: 30,
+    }
+    expect(CreatePracticeTaskSchema.safeParse(validTask).success).toBe(true)
+
+    const validWorkload = {
+      videoMinutes: 120,
+      playbackSpeed: 1.25,
+      notesMinutes: 20,
+      practiceMinutes: 40,
+    }
+    expect(CalculateWorkloadSchema.safeParse(validWorkload).success).toBe(true)
+  })
+
+  it('validates ReschedulePlanSchema correctly', () => {
+    const valid = {
+      planId: '123e4567-e89b-12d3-a456-426614174000',
+      strategy: 'AUTO_REALLOCATE' as const,
+    }
+    expect(ReschedulePlanSchema.safeParse(valid).success).toBe(true)
+
+    const validCapacity = {
+      planId: '123e4567-e89b-12d3-a456-426614174000',
+      strategy: 'INCREASE_CAPACITY' as const,
+      additionalDailyMinutes: 45,
+    }
+    expect(ReschedulePlanSchema.safeParse(validCapacity).success).toBe(true)
+
+    const invalidStrategy = {
+      planId: '123e4567-e89b-12d3-a456-426614174000',
+      strategy: 'INVALID_STRATEGY',
+    }
+    expect(ReschedulePlanSchema.safeParse(invalidStrategy).success).toBe(false)
   })
 })

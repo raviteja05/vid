@@ -12,10 +12,12 @@
    - **Resolved**: Weekly capacity budgeting model (`availability.ts`), SQLite persistence with auto-seeding (`availabilityRepository.ts`), typed IPC bridge, and interactive multi-view calendar (`CalendarView.tsx`) with Day, Week, and Month perspectives, daily minutes adjustment, rest day toggles, and live capacity recalculation.
 5. **Deterministic Scheduling Engine & Ahead/Behind Tracking**:
    - **Resolved**: Pure TypeScript deterministic scheduling engine (`scheduler.ts`) with deadline feasibility analysis, shortfall calculations, sequential day allocation, rest day skipping, session splitting, ahead/behind status tracking (`ON_TRACK`, `AHEAD`, `BEHIND`), and learning debt calculation. SQLite plan and session persistence in `scheduleRepository.ts`, Plan Generator modal with live feasibility preview, active plan status bar, and concrete timetable rendering in `CalendarView.tsx`.
-6. **Practice & Assignments Workflow (Scheduled for Phase 9)**:
-   - Practice task creation, assignment tracking, submission simulation, and milestone deadlines integrated into calendar scheduling are scheduled for Phase 9.
-7. **Analytics Dashboards & Workload Forecasting (Scheduled for Phase 12)**:
-   - Full Recharts visualizations for workload projections, completion curves, and study time heatmaps are scheduled for Phase 12.
+6. **Practice & Assignments Workflow**:
+   - **Resolved (Phase 9)**: Workload calculation formula accounting for playback speed, note taking, revision, and practice exercises. Practice tasks and assignments CRUD with progress notes in SQLite. Dynamic `OVERDUE` calculation and interactive UI with workload calculator widget in `PracticeView.tsx`.
+7. **Missed-Session Rescheduling & Learning Debt Recovery**:
+   - **Resolved (Phase 10)**: Pure TypeScript rescheduling engine in `rescheduler.ts` preserving completed historical logs, identifying past missed sessions, evaluating learning debt in minutes and hours, supporting `AUTO_REALLOCATE`, `EXTEND_DEADLINE`, and `INCREASE_CAPACITY` strategies. Atomic SQLite transaction in `scheduleRepository.ts`, `RescheduleDialog.tsx` modal with plan impact preview, and learning debt alert banner on Dashboard and Calendar views.
+8. **Analytics Dashboards & Workload Forecasting (Scheduled for Phase 11 & 12)**:
+   - Full Recharts visualizations for workload projections, completion curves, and study time heatmaps are scheduled for Phase 11 & 12.
 
 ---
 
