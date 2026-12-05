@@ -49,6 +49,24 @@ export interface Lesson {
   relativePath: string
 }
 
+export interface CourseSectionDetail extends CourseSection {
+  lessons: Array<Lesson & { completed?: boolean; progressPercentage?: number }>
+  files: CourseFile[]
+  subsections: CourseSectionDetail[]
+  totalDurationSeconds: number
+}
+
+export interface CourseDetails {
+  course: Course
+  sections: CourseSectionDetail[]
+  rootFiles: CourseFile[]
+  progressSummary: {
+    totalLessons: number
+    completedLessons: number
+    completionPercentage: number
+  }
+}
+
 export interface LessonProgress {
   lessonId: string
   courseId: string

@@ -77,3 +77,14 @@
   1. Compute lightweight file fingerprints by combining file size, modification timestamp, and a SHA-256 digest of only the first 16KB of the file.
   2. Parse MP4 duration via a pure TypeScript parser reading the `moov`/`mvhd` box header without decoding media streams or loading entire files into memory.
 - **Consequences**: Extremely high indexing throughput (sub-millisecond fingerprinting per file), minimal RAM usage, zero external binary dependencies, and accurate progress matching across file renames and moves.
+
+---
+
+## ADR-010: Course Curriculum Tree Assembling & Resource Separation
+- **Status**: Accepted
+- **Context**: Courses consist of hierarchical directories (sections and subsections) that contain both playable video lessons and non-video attachments (slides, notes, source code). Displaying everything as flat lists impairs comprehension.
+- **Decision**:
+  1. Assemble course sections into recursive tree nodes (`CourseSectionDetail`) containing nested `subsections`, playable `lessons`, and section-scoped `files`.
+  2. Group and separate resources into dedicated Curriculum (video lessons) and Resources (supplemental materials) tabs.
+  3. Non-playable resources are opened via OS default handler (`app:open-external`) with explicit path validation.
+- **Consequences**: Mirrors the intuitive Udemy learning experience while preserving 100% of the user's original directory organization.

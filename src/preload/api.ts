@@ -10,6 +10,7 @@ import type {
 import type {
   AppSettings,
   Course,
+  CourseDetails,
   LessonProgress,
   SystemInfo,
 } from '../shared/types'
@@ -41,6 +42,9 @@ export const api: WindowApi = {
     },
     getCourse: (courseId: string): Promise<ApiResponse<Course | null>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.COURSE.GET_BY_ID, courseId)
+    },
+    getCourseDetails: (courseId: string): Promise<ApiResponse<CourseDetails | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.GET_DETAILS, courseId)
     },
     rescanCourse: (input: RescanCourseInput): Promise<ApiResponse<Course>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RESCAN, input)

@@ -174,6 +174,23 @@ export function registerIpcHandlers(db: AppDatabase): void {
     }
   })
 
+  // COURSE: GET_DETAILS
+  ipcMain.handle(IPC_CHANNELS.COURSE.GET_DETAILS, async (_event, courseId: unknown): Promise<ApiResponse<any>> => {
+    if (typeof courseId !== 'string') {
+      return {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'courseId must be a string' },
+      }
+    }
+    try {
+      const details = courseRepo.getCourseDetails(courseId)
+      return { success: true, data: details }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
+    }
+  })
+
   // COURSE: RESCAN
   ipcMain.handle(IPC_CHANNELS.COURSE.RESCAN, async (_event, input: unknown): Promise<ApiResponse<Course>> => {
     const parseResult = RescanCourseSchema.safeParse(input)

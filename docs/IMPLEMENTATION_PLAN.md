@@ -7,7 +7,7 @@
 | **Phase 1** | Architecture, repository initialization, Electron shell, tooling | **COMPLETED** |
 | **Phase 2** | SQLite schema, migrations, and Drizzle repositories | **COMPLETED** |
 | **Phase 3** | Folder import engine and recursive filesystem indexing | **COMPLETED** |
-| **Phase 4** | Course library, section tree, and navigation views | Pending |
+| **Phase 4** | Course library, section tree, and navigation views | **COMPLETED** |
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | Pending |
 | **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | Pending |
 | **Phase 7** | Study availability rules and calendar timetable views | Pending |
@@ -65,12 +65,38 @@
 
 ---
 
-## Next Milestone: Phase 4
-- **Objective**: Course library, section tree, and navigation views.
+## Phase 4 Detail (Completed)
+- [x] Defined `CourseDetails` and recursive `CourseSectionDetail` types in `src/shared/types/index.ts`.
+- [x] Defined IPC contract `course:get-details` in `src/shared/contracts/index.ts` and implemented in preload bridge.
+- [x] Implemented `CourseRepository.getCourseDetails(courseId)` building a multi-level section tree with grouped lessons, files, durations, and progress summary.
+- [x] Implemented IPC handler for `course:get-details` in `src/main/ipc/registerIpc.ts`.
+- [x] Built `CourseDetailView.tsx` with:
+  - Course hero banner showing title, path, status, lesson count, duration, and progress stats.
+  - Interactive recursive section accordion tree with duration and lesson counts.
+  - Playable lesson rows with play buttons routing directly into the video player.
+  - Resources & Attachments tab listing all non-video files (.pdf, .docx, code) with category filters (`DOCUMENT`, `CODE`, `OTHER`).
+  - Native OS file launcher via `window.api.app.openExternal()` with user confirmation.
+  - Real-time search filter matching lessons, sections, and file attachments.
+- [x] Enhanced `CoursesView.tsx` to seamlessly toggle between the grid of courses and the detailed curriculum view.
+- [x] Added unit and integration tests for course details hierarchy building and UI view interactions (58 tests passing).
+
+---
+
+## Next Milestone: Phase 5
+- **Objective**: Secure local video player, custom streaming protocol, and progress persistence.
 - **Scope**:
-  - Implement detailed course details view showing nested sections, lesson lists, and file attachments.
-  - Implement section expansion/collapse accordions with completion status indicators.
-  - Provide filter and search capabilities across courses and lessons.
-  - Wire navigation from course cards directly into course overview and curriculum view.
-  - Support launching external non-video files (.pdf, .docx, code) using `app:open-external` with user notification.
-  - Add integration tests for course hierarchy rendering and search filtering.
+  - Implement custom privileged media protocol (`plh-media://`) in `src/main/media/mediaProtocol.ts` with HTTP 206 Partial Content range seeking.
+  - Enforce path authorization ensuring media requests only resolve to authorized files within registered imported course roots (traversal protection).
+  - Implement full-featured video player component in `src/renderer/src/features/player/PlayerView.tsx`:
+    - Play/pause, seek bar, time display, volume, mute, fullscreen.
+    - Playback speeds: 0.5x, 0.75x, 1x, 1.25x, 1.5x, 1.75x, 2x.
+    - Previous and Next lesson navigation.
+    - Keyboard shortcuts (Space for play/pause, Left/Right arrows for seek 5s, M for mute, F for fullscreen).
+    - Curriculum navigation sidebar inside player.
+  - Automatic progress persistence:
+    - Periodic position persistence every ~5 seconds during active playback.
+    - Immediate save on pause, seek, lesson change, and app close.
+    - Watched intervals tracking (`watch_intervals`) preventing jump-to-end cheating.
+    - Configurable completion threshold (90% duration watched).
+  - Error detection for unsupported codecs with external OS player fallback button.
+  - Add integration tests for media protocol streaming, range parsing, and player progress debouncing.

@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   Course,
+  CourseDetails,
   LessonProgress,
   SystemInfo,
 } from '../types'
@@ -24,6 +25,7 @@ export const IPC_CHANNELS = {
     IMPORT: 'course:import',
     LIST: 'course:list',
     GET_BY_ID: 'course:get-by-id',
+    GET_DETAILS: 'course:get-details',
     RESCAN: 'course:rescan',
     DELETE: 'course:delete',
     RELOCATE: 'course:relocate',
@@ -59,6 +61,7 @@ export interface WindowApi {
     importCourse: (input: ImportCourseInput) => Promise<ApiResponse<Course>>
     listCourses: () => Promise<ApiResponse<Course[]>>
     getCourse: (courseId: string) => Promise<ApiResponse<Course | null>>
+    getCourseDetails: (courseId: string) => Promise<ApiResponse<CourseDetails | null>>
     rescanCourse: (input: RescanCourseInput) => Promise<ApiResponse<Course>>
     deleteCourse: (courseId: string) => Promise<ApiResponse<boolean>>
     relocateCourse: (input: RelocateCourseInput) => Promise<ApiResponse<Course>>

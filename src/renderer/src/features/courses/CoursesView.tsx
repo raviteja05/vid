@@ -8,9 +8,11 @@ import {
   Play,
   RotateCw,
   Trash2,
+  ListTree,
 } from 'lucide-react'
 import type { Course } from '@shared/types'
 import { useNavigationStore } from '../../stores/navigationStore'
+import { CourseDetailView } from './CourseDetailView'
 
 export const CoursesView: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([])
@@ -21,7 +23,10 @@ export const CoursesView: React.FC = () => {
     message: string
   } | null>(null)
 
+  const selectedCourseId = useNavigationStore((s) => s.selectedCourseId)
   const openPlayer = useNavigationStore((s) => s.openPlayer)
+  const viewCourseDetail = useNavigationStore((s) => s.viewCourseDetail)
+  const clearSelectedCourse = useNavigationStore((s) => s.clearSelectedCourse)
 
   const loadCourses = async () => {
     setIsLoading(true)
@@ -41,6 +46,11 @@ export const CoursesView: React.FC = () => {
   useEffect(() => {
     loadCourses()
   }, [])
+
+  // If a specific course is selected for curriculum view, render CourseDetailView
+  if (selectedCourseId) {
+    return <CourseDetailView courseId={selectedCourseId} onBack={clearSelectedCourse} />
+  }
 
   const handleSelectFolder = async () => {
     setStatusMessage(null)
@@ -176,7 +186,7 @@ export const CoursesView: React.FC = () => {
         </div>
       )}
 
-      {/* Courses List or Empty State */}
+      {/* Courses Grid or Empty State */}
       {courses.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {courses.map((course) => (
@@ -207,7 +217,10 @@ export const CoursesView: React.FC = () => {
                   </div>
                 </div>
 
-                <h3 className="text-base font-bold text-white group-hover:text-purple-300 transition-colors line-clamp-1">
+                <h3
+                  onClick={() => viewCourseDetail(course.id)}
+                  className="text-base font-bold text-white group-hover:text-purple-300 transition-colors line-clamp-1 cursor-pointer"
+                >
                   {course.title}
                 </h3>
                 <p className="text-[11px] text-slate-500 font-mono truncate" title={course.rootPath}>
@@ -227,13 +240,22 @@ export const CoursesView: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => openPlayer(course.id)}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-md shadow-purple-600/20 transition-all"
-                >
-                  <Play className="w-3.5 h-3.5 fill-white" />
-                  <span>Start Learning</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => viewCourseDetail(course.id)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-all"
+                  >
+                    <ListTree className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Curriculum</span>
+                  </button>
+                  <button
+                    onClick={() => openPlayer(course.id)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-md shadow-purple-600/20 transition-all"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" />
+                    <span>Play</span>
+                  </button>
+                </div>
               </div>
             </div>
           ))}
