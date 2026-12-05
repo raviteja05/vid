@@ -1,2 +1,8 @@
-// Phase 2 will implement SQLite repositories with Drizzle ORM
-export {}
+export * from './schema'
+export * from './courseRepository'
+export * from './sectionRepository'
+export * from './fileRepository'
+export * from './lessonRepository'
+export * from './progressRepository'
+export * from './settingsRepository'
+export * from './rewardRepository'

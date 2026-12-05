@@ -5,7 +5,7 @@
 | Phase | Description | Status |
 |---|---|---|
 | **Phase 1** | Architecture, repository initialization, Electron shell, tooling | **COMPLETED** |
-| **Phase 2** | SQLite schema, migrations, and Drizzle repositories | Pending |
+| **Phase 2** | SQLite schema, migrations, and Drizzle repositories | **COMPLETED** |
 | **Phase 3** | Folder import engine and recursive filesystem indexing | Pending |
 | **Phase 4** | Course library, section tree, and navigation views | Pending |
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | Pending |
@@ -38,12 +38,26 @@
 
 ---
 
-## Next Milestone: Phase 2
-- **Objective**: Implement SQLite metadata persistence using Drizzle ORM.
+## Phase 2 Detail (Completed)
+- [x] Installed `better-sqlite3`, `drizzle-orm`, `drizzle-kit`, and `@electron/rebuild`.
+- [x] Built native binary for Electron 33 (NODE_MODULE_VERSION 130) and configured cross-platform test runner (`ELECTRON_RUN_AS_NODE=1`).
+- [x] Implemented comprehensive Drizzle ORM schema defining all 22 tables and indexes matching `docs/DATABASE_SCHEMA.md` in `src/infrastructure/repositories/schema.ts`.
+- [x] Configured SQLite database connection with WAL mode, foreign keys enforcement, busy timeout, and normal synchronous mode in `src/main/database/connection.ts`.
+- [x] Implemented automated versioned migration engine with transaction protection in `src/main/database/migrator.ts`.
+- [x] Implemented domain repositories: `CourseRepository`, `SectionRepository`, `FileRepository`, `LessonRepository`, `ProgressRepository`, `SettingsRepository`, and `RewardRepository`.
+- [x] Wired database repositories into IPC handlers in `src/main/ipc/registerIpc.ts` for settings, courses, and lesson progress.
+- [x] Implemented integration test suite for migrations, foreign keys, cascade deletions, progress accumulation, settings persistence, and idempotent rewards (30 tests passing).
+
+---
+
+## Next Milestone: Phase 3
+- **Objective**: Folder import engine and recursive filesystem indexing.
 - **Scope**:
-  - Install `better-sqlite3` and `drizzle-orm` / `drizzle-kit`.
-  - Implement full schema definitions matching `docs/DATABASE_SCHEMA.md`.
-  - Set up SQLite database connection in `src/main/database/` with WAL mode and foreign key enforcement.
-  - Implement versioned migrations system.
-  - Implement repository classes in `src/infrastructure/repositories/`.
-  - Add integration tests verifying schema creation, foreign key constraints, and CRUD operations.
+  - Implement recursive folder walker with bounded concurrency in `src/main/filesystem/scanner.ts`.
+  - Canonicalize and validate imported root paths, preventing duplicate and overlapping roots.
+  - Implement lightweight fingerprinting (file size + first 16KB chunk + mtime).
+  - Categorize discovered files into VIDEO, DOCUMENT, CODE, and OTHER.
+  - Map nested directory hierarchy to `course_sections` and playable video files to `lessons`.
+  - Persist scanned course tree atomically to SQLite in a single transaction.
+  - Support incremental rescanning for added, modified, moved, and deleted files while strictly preserving progress.
+  - Add integration tests for edge cases: nested folders, duplicate imports, overlapping paths, empty folders, renamed files.

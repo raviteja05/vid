@@ -10,18 +10,18 @@ import {
 } from '../../shared/schemas'
 import type { AppSettings, Course, LessonProgress, SystemInfo } from '../../shared/types'
 import { logger } from '../services/logger'
+import type { AppDatabase } from '../database/connection'
+import {
+  CourseRepository,
+  ProgressRepository,
+  SettingsRepository,
+} from '../../infrastructure/repositories'
 
-// Initial in-memory settings until SQLite persistence in Phase 2
-let currentSettings: AppSettings = {
-  theme: 'dark',
-  defaultPlaybackSpeed: 1.0,
-  completionThresholdPercentage: 90,
-  dailyGoalMinutes: 60,
-  autoRescanIntervalMinutes: 60,
-  customMediaProtocolsEnabled: true,
-}
+export function registerIpcHandlers(db: AppDatabase): void {
+  const courseRepo = new CourseRepository(db)
+  const progressRepo = new ProgressRepository(db)
+  const settingsRepo = new SettingsRepository(db)
 
-export function registerIpcHandlers(): void {
   // APP: GET_INFO
   ipcMain.handle(IPC_CHANNELS.APP.GET_INFO, async (): Promise<ApiResponse<SystemInfo>> => {
     return {
@@ -87,9 +87,12 @@ export function registerIpcHandlers(): void {
 
   // APP: GET_SETTINGS
   ipcMain.handle(IPC_CHANNELS.APP.GET_SETTINGS, async (): Promise<ApiResponse<AppSettings>> => {
-    return {
-      success: true,
-      data: currentSettings,
+    try {
+      const current = settingsRepo.getSettings()
+      return { success: true, data: current }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'SETTINGS_ERROR', message } }
     }
   })
 
@@ -107,15 +110,17 @@ export function registerIpcHandlers(): void {
       }
     }
 
-    currentSettings = { ...currentSettings, ...parseResult.data }
-    logger.info('Updated application settings')
-    return {
-      success: true,
-      data: currentSettings,
+    try {
+      const updated = settingsRepo.updateSettings(parseResult.data)
+      logger.info('Updated application settings in SQLite database')
+      return { success: true, data: updated }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'SETTINGS_UPDATE_ERROR', message } }
     }
   })
 
-  // COURSE: IMPORT (Phase 1 mock/contract verification, full indexing in Phase 3)
+  // COURSE: IMPORT (Phase 3 full indexing, contract validation in Phase 2)
   ipcMain.handle(IPC_CHANNELS.COURSE.IMPORT, async (_event, input: unknown): Promise<ApiResponse<Course>> => {
     const parseResult = ImportCourseSchema.safeParse(input)
     if (!parseResult.success) {
@@ -130,7 +135,6 @@ export function registerIpcHandlers(): void {
     }
 
     logger.info({ folderPath: parseResult.data.folderPath }, 'Course import requested')
-    // Phase 1 response indicates shell is ready for Phase 2/3 persistence and indexing engine
     return {
       success: false,
       error: {
@@ -142,17 +146,29 @@ export function registerIpcHandlers(): void {
 
   // COURSE: LIST
   ipcMain.handle(IPC_CHANNELS.COURSE.LIST, async (): Promise<ApiResponse<Course[]>> => {
-    return {
-      success: true,
-      data: [],
+    try {
+      const all = courseRepo.listAll()
+      return { success: true, data: all }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 
   // COURSE: GET_BY_ID
-  ipcMain.handle(IPC_CHANNELS.COURSE.GET_BY_ID, async (): Promise<ApiResponse<Course | null>> => {
-    return {
-      success: true,
-      data: null,
+  ipcMain.handle(IPC_CHANNELS.COURSE.GET_BY_ID, async (_event, courseId: unknown): Promise<ApiResponse<Course | null>> => {
+    if (typeof courseId !== 'string') {
+      return {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'courseId must be a string' },
+      }
+    }
+    try {
+      const course = courseRepo.findById(courseId)
+      return { success: true, data: course }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 
@@ -172,10 +188,19 @@ export function registerIpcHandlers(): void {
   })
 
   // COURSE: DELETE
-  ipcMain.handle(IPC_CHANNELS.COURSE.DELETE, async (): Promise<ApiResponse<boolean>> => {
-    return {
-      success: false,
-      error: { code: 'NOT_IMPLEMENTED_YET', message: 'Database deletion scheduled for Phase 2/3.' },
+  ipcMain.handle(IPC_CHANNELS.COURSE.DELETE, async (_event, courseId: unknown): Promise<ApiResponse<boolean>> => {
+    if (typeof courseId !== 'string') {
+      return {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'courseId must be a string' },
+      }
+    }
+    try {
+      const deleted = courseRepo.deleteCourse(courseId)
+      return { success: true, data: deleted }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 
@@ -188,17 +213,32 @@ export function registerIpcHandlers(): void {
         error: { code: 'VALIDATION_ERROR', message: 'Invalid relocate request' },
       }
     }
-    return {
-      success: false,
-      error: { code: 'NOT_IMPLEMENTED_YET', message: 'Relocation engine scheduled for Phase 13.' },
+    try {
+      const relocated = courseRepo.relocateCourse(parseResult.data.courseId, parseResult.data.newRootPath)
+      if (!relocated) {
+        return { success: false, error: { code: 'NOT_FOUND', message: 'Course not found' } }
+      }
+      return { success: true, data: relocated }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 
   // LESSON: GET_PROGRESS
-  ipcMain.handle(IPC_CHANNELS.LESSON.GET_PROGRESS, async (): Promise<ApiResponse<LessonProgress | null>> => {
-    return {
-      success: true,
-      data: null,
+  ipcMain.handle(IPC_CHANNELS.LESSON.GET_PROGRESS, async (_event, lessonId: unknown): Promise<ApiResponse<LessonProgress | null>> => {
+    if (typeof lessonId !== 'string') {
+      return {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'lessonId must be a string' },
+      }
+    }
+    try {
+      const progress = progressRepo.getProgress(lessonId)
+      return { success: true, data: progress }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 
@@ -208,12 +248,27 @@ export function registerIpcHandlers(): void {
     if (!parseResult.success) {
       return {
         success: false,
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid progress data' },
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid progress data',
+          details: parseResult.error.format(),
+        },
       }
     }
-    return {
-      success: false,
-      error: { code: 'NOT_IMPLEMENTED_YET', message: 'Progress persistence active in Phase 2/5.' },
+
+    try {
+      const progress = progressRepo.saveProgress(parseResult.data)
+      if (parseResult.data.interval) {
+        progressRepo.recordWatchInterval(
+          parseResult.data.lessonId,
+          parseResult.data.interval.startSeconds,
+          parseResult.data.interval.endSeconds
+        )
+      }
+      return { success: true, data: progress }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
     }
   })
 }

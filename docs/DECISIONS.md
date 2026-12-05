@@ -59,3 +59,11 @@
 - **Context**: Restarts, resyncs, or recalculations must never award duplicate XP, inflate levels, or delete earned rewards on missed days.
 - **Decision**: All reward events require a unique `source_event_id` enforced by a database UNIQUE constraint.
 - **Consequences**: Guaranteed idempotency and integrity of user gamification achievements.
+
+---
+
+## ADR-008: Native SQLite Driver Rebuild & Cross-Platform Test Execution
+- **Status**: Accepted
+- **Context**: `better-sqlite3` is a native C++ module compiled against Node ABI versions. Electron 33 utilizes ABI 130, while system Node (v20) utilizes ABI 115. Running tests under system Node causes `ERR_DLOPEN_FAILED`.
+- **Decision**: Rebuild `better-sqlite3` for Electron 33 using `@electron/rebuild`. For automated Vitest testing, execute test runners under `cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run`.
+- **Consequences**: Seamless native module compilation and execution both in runtime Electron windows and headless Vitest test suites across Windows, macOS, and Linux without dual-compilation friction.

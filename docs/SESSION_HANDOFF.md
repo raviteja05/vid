@@ -1,108 +1,82 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 1 (Architecture, Repository Initialization, Electron Shell, Tooling)
-- **Status**: **Phase 1 Complete**. Ready for Phase 2.
+- **Current Phase**: Phase 2 (SQLite Schema, Migrations, and Drizzle Repositories)
+- **Status**: **Phase 2 Complete**. Ready for Phase 3.
 
 ---
 
 ## 2. Completed Features & Deliverables
-1. **Repository & Build Setup**:
-   - Initialized Git repository with comprehensive `.gitignore`.
-   - Configured Electron 33, React 18, Vite 5, Tailwind CSS, TypeScript 5, Zustand, and Vitest.
-   - Built multi-target configuration (`electron.vite.config.ts`, `tsconfig.node.json`, `tsconfig.web.json`).
-2. **Contracts & Type Safety**:
-   - Defined shared domain types in `src/shared/types/index.ts`.
-   - Defined runtime validation schemas using Zod in `src/shared/schemas/index.ts`.
-   - Defined IPC channels and typed request/response contracts in `src/shared/contracts/index.ts`.
-3. **Electron Main & Security**:
-   - Single-instance lock and lifecycle handlers in `src/main/bootstrap/app.ts`.
-   - Main window initialization with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` in `src/main/windows/mainWindow.ts`.
-   - Security headers (CSP), `will-navigate` blocks, and `setWindowOpenHandler` guards in `src/main/security/index.ts`.
-   - Pino-based structured logging in `src/main/services/logger.ts`.
-   - Validated IPC dispatcher stubs in `src/main/ipc/registerIpc.ts`.
-4. **Preload Bridge**:
-   - `src/preload/index.ts` and `src/preload/api.ts` exposing safe `window.api` with full TypeScript typing.
-5. **Renderer UI Shell**:
-   - Udemy-inspired responsive dark layout with `Sidebar`, `Header`, and view routing via Zustand in `src/renderer/src/stores/navigationStore.ts`.
-   - Feature views created: Dashboard, My Courses, Learning Player, Learning Calendar, Practice & Assignments, Analytics, Achievements, Settings.
-6. **Testing & Verification**:
-   - 15 automated tests in Vitest covering IPC channels, Zod schemas, navigation store, and React layout components.
-   - Typechecking (`npm run typecheck`) passes with zero errors.
-   - Production bundle build (`npm run build`) builds cleanly.
-   - Electron launch test verified (`npx electron . --test-launch`).
-7. **Documentation**:
-   - `AGENTS.md`
-   - `docs/ARCHITECTURE.md`
-   - `docs/REQUIREMENTS.md`
-   - `docs/DATABASE_SCHEMA.md`
-   - `docs/DECISIONS.md`
-   - `docs/IMPLEMENTATION_PLAN.md`
-   - `docs/SESSION_HANDOFF.md`
-   - `docs/TESTING.md`
-   - `docs/KNOWN_ISSUES.md`
+1. **SQLite Database Architecture**:
+   - Installed `better-sqlite3`, `drizzle-orm`, `drizzle-kit`, and `@electron/rebuild`.
+   - Rebuilt `better-sqlite3` native addon for Electron 33 (ABI 130).
+   - Configured WAL mode (`PRAGMA journal_mode = WAL`), foreign keys enforcement (`PRAGMA foreign_keys = ON`), and connection lifecycle in `src/main/database/connection.ts`.
+2. **Schema & Migrations**:
+   - Implemented exhaustive Drizzle ORM schema defining all 22 tables and indexes matching `docs/DATABASE_SCHEMA.md` in `src/infrastructure/repositories/schema.ts`.
+   - Created transactional migration engine in `src/main/database/migrator.ts` with `schema_migrations` tracking.
+   - Connected automatic migration runner to Electron application startup in `src/main/bootstrap/app.ts`.
+3. **Repository Implementations**:
+   - `CourseRepository`: Course creation, lookup by ID and root path, listing, updating, deletion, and relocation.
+   - `SectionRepository`: Batch creation and hierarchy queries with cascade deletion.
+   - `FileRepository`: Categorized file storage, availability tracking, and path indexing.
+   - `LessonRepository`: Playable lesson records linked to course files.
+   - `ProgressRepository`: Progress saving, watch interval tracking, percentage calculation, and course progress summaries.
+   - `SettingsRepository`: Strongly typed settings persistence in `application_settings`.
+   - `RewardRepository`: Idempotent XP awarding enforced by unique `source_event_id` constraints, streak calculation.
+4. **IPC Integration**:
+   - Wired database repositories into IPC handlers in `src/main/ipc/registerIpc.ts` for settings (`app:get-settings`, `app:update-settings`), course queries/deletion (`course:list`, `course:get-by-id`, `course:delete`, `course:relocate`), and progress (`lesson:get-progress`, `lesson:save-progress`).
+5. **Testing & Verification**:
+   - 30 automated tests in Vitest passing across 9 test suites covering schema constraints, foreign key cascades, progress accumulation, settings persistence, and idempotent rewards.
+   - TypeScript compilation (`npm run typecheck`) passing with 0 errors.
+   - Production bundle build (`npm run build`) succeeded cleanly.
+   - Electron bootstrap launch verified (`npx electron . --test-launch`).
 
 ---
 
 ## 3. Files Created / Modified
 - `package.json`
-- `tsconfig.json`, `tsconfig.node.json`, `tsconfig.web.json`
-- `electron.vite.config.ts`, `tailwind.config.js`, `postcss.config.js`, `vitest.config.ts`
-- `src/shared/types/index.ts`, `src/shared/types/electron.d.ts`
-- `src/shared/schemas/index.ts`
-- `src/shared/contracts/index.ts`
-- `src/preload/index.ts`, `src/preload/api.ts`
-- `src/main/index.ts`, `src/main/bootstrap/app.ts`, `src/main/windows/mainWindow.ts`
-- `src/main/ipc/registerIpc.ts`, `src/main/security/index.ts`, `src/main/services/logger.ts`
-- `src/renderer/index.html`
-- `src/renderer/src/main.tsx`
-- `src/renderer/src/styles/globals.css`
-- `src/renderer/src/stores/navigationStore.ts`
-- `src/renderer/src/app/App.tsx`
-- `src/renderer/src/components/layout/AppLayout.tsx`, `Sidebar.tsx`, `Header.tsx`
-- `src/renderer/src/features/dashboard/DashboardView.tsx`
-- `src/renderer/src/features/courses/CoursesView.tsx`
-- `src/renderer/src/features/player/PlayerView.tsx`
-- `src/renderer/src/features/calendar/CalendarView.tsx`
-- `src/renderer/src/features/practice/PracticeView.tsx`
-- `src/renderer/src/features/analytics/AnalyticsView.tsx`
-- `src/renderer/src/features/rewards/RewardsView.tsx`
-- `src/renderer/src/features/settings/SettingsView.tsx`
-- `src/domain/courses/index.ts`, `lessons/index.ts`, `progress/index.ts`, `scheduling/index.ts`, `rewards/index.ts`
-- `src/infrastructure/repositories/index.ts`, `migrations/index.ts`, `media/index.ts`
-- `tests/setup.ts`, `tests/contracts/schemas.test.ts`, `tests/contracts/ipcChannels.test.ts`, `tests/stores/navigationStore.test.ts`, `tests/components/Sidebar.test.tsx`
-- All documentation files in `docs/` and `AGENTS.md`.
+- `electron.vite.config.ts`, `tsconfig.node.json`, `tsconfig.web.json`, `vitest.config.ts`
+- `src/infrastructure/repositories/schema.ts`
+- `src/infrastructure/repositories/courseRepository.ts`
+- `src/infrastructure/repositories/sectionRepository.ts`
+- `src/infrastructure/repositories/fileRepository.ts`
+- `src/infrastructure/repositories/lessonRepository.ts`
+- `src/infrastructure/repositories/progressRepository.ts`
+- `src/infrastructure/repositories/settingsRepository.ts`
+- `src/infrastructure/repositories/rewardRepository.ts`
+- `src/infrastructure/repositories/index.ts`
+- `src/main/database/connection.ts`
+- `src/main/database/migrator.ts`
+- `src/main/database/index.ts`
+- `src/main/bootstrap/app.ts`
+- `src/main/ipc/registerIpc.ts`
+- `tests/database/database.test.ts`
+- `tests/repositories/courseRepository.test.ts`
+- `tests/repositories/progressRepository.test.ts`
+- `tests/repositories/settingsRepository.test.ts`
+- `tests/repositories/rewardRepository.test.ts`
+- `docs/DECISIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/KNOWN_ISSUES.md`, `docs/SESSION_HANDOFF.md`
 
 ---
 
 ## 4. Test Results & Verification
 - **Typecheck**: `npm run typecheck` -> 0 errors.
-- **Unit & Integration Tests**: `npm run test` -> 4 test suites, 15 passed, 0 failed.
-- **Build**: `npm run build` -> SSR main bundle, preload bundle, renderer production assets generated in `out/`.
-- **Electron Launch**: `npx electron . --test-launch` -> Initialized and exited with code 0.
+- **Unit & Integration Tests**: `npm run test` -> 9 test suites, 30 passed, 0 failed.
+- **Production Build**: `npm run build` -> SSR main bundle (47.5 kB), preload bundle, renderer bundle generated.
+- **Electron Bootstrap Launch**: `npx electron . --test-launch` -> Database initialized, migration 001 applied, and clean exit.
 
 ---
 
-## 5. Known Limitations
-- Course import dialog in `CoursesView` allows folder selection and triggers IPC, but file indexing engine is scheduled for Phase 3.
-- Application settings use an in-memory store in `registerIpc.ts` until SQLite persistence is wired in Phase 2.
-- Video player uses placeholder canvas awaiting custom protocol streaming in Phase 5.
-
----
-
-## 6. Open Decisions
-- SQLite driver choice: `better-sqlite3` is recommended for high performance and synchronous transaction reliability in Node/Electron. Prebuilt binary or electron-rebuild compatibility should be verified during Phase 2 setup.
-
----
-
-## 7. Next Recommended Task & Continuation Instructions
-- **Next Phase**: **Phase 2: SQLite schema, migrations, and Drizzle repositories**.
+## 5. Next Recommended Milestone: Phase 3
+- **Next Phase**: **Phase 3: Folder import engine and recursive filesystem indexing**.
 - **Continuation Instructions**:
   1. Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, and this handoff document.
-  2. Install `better-sqlite3` and `drizzle-orm` (plus `drizzle-kit` dev dependency).
-  3. Create Drizzle table schemas in `src/infrastructure/repositories/schema.ts` matching `docs/DATABASE_SCHEMA.md`.
-  4. Implement database connection and migration runner in `src/main/database/`.
-  5. Implement repositories in `src/infrastructure/repositories/` (CourseRepository, LessonRepository, ProgressRepository, SettingsRepository).
-  6. Add unit and integration tests for SQLite repositories.
-  7. Run `npm run typecheck`, `npm run test`, and `npm run build`.
-  8. Update documentation and create the next handoff document.
+  2. Implement recursive filesystem scanner in `src/main/filesystem/scanner.ts` with bounded concurrency.
+  3. Implement lightweight fingerprinting (file size + first 16KB + mtime) to avoid reading entire video files into memory.
+  4. Implement duplicate and overlapping imported root detection.
+  5. Map recursive folder hierarchy to `course_sections` and playable media files to `lessons`.
+  6. Persist scanned course tree to SQLite using database repositories in a single transaction.
+  7. Implement incremental rescan logic preserving existing lesson progress.
+  8. Connect folder import to `course:import` IPC handler.
+  9. Add tests for edge cases: nested directory hierarchies, duplicate imports, overlapping paths, empty folders, renamed files.
+  10. Run `npm run typecheck`, `npm run test`, and `npm run build`.

@@ -16,8 +16,10 @@
       "@shared/*": ["src/shared/*"],
       "@domain/*": ["src/domain/*"],
       "@infrastructure/*": ["src/infrastructure/*"],
-      "@main/*": ["src/main/*"]
-    }
+      "@main/*": ["src/main/*"],
+      "@renderer/*": ["src/renderer/*"]
+    },
+    "jsx": "react-jsx"
   },
   "include": [
     "electron.vite.config.ts",
@@ -26,6 +28,9 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "src/domain/**/*",
-    "src/infrastructure/**/*"
+    "src/infrastructure/**/*",
+    "tests/contracts/**/*",
+    "tests/database/**/*",
+    "tests/repositories/**/*"
   ]
 }

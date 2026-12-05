@@ -1,6 +1,7 @@
 import { app, protocol, BrowserWindow } from 'electron'
 import { createMainWindow } from '../windows/mainWindow'
 import { registerIpcHandlers } from '../ipc/registerIpc'
+import { initDatabase, runMigrations } from '../database'
 import { logger } from '../services/logger'
 
 // Register custom protocol privileges early before ready
@@ -39,8 +40,12 @@ export async function bootstrapApp(): Promise<void> {
 
   logger.info('Personal Learning Hub initializing...')
 
-  // Register IPC handlers
-  registerIpcHandlers()
+  // Initialize SQLite database and run migrations
+  const { rawDb, db } = initDatabase()
+  runMigrations(rawDb)
+
+  // Register IPC handlers with database repositories
+  registerIpcHandlers(db)
 
   // Test mode early exit check
   if (process.env.PLH_TEST_LAUNCH === '1' || process.argv.includes('--test-launch')) {
