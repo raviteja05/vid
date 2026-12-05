@@ -8,7 +8,13 @@ import {
   RescanCourseSchema,
   SaveLessonProgressSchema,
 } from '../../shared/schemas'
-import type { AppSettings, Course, LessonProgress, SystemInfo } from '../../shared/types'
+import type {
+  AppSettings,
+  Course,
+  DashboardOverview,
+  LessonProgress,
+  SystemInfo,
+} from '../../shared/types'
 import { logger } from '../services/logger'
 import type { AppDatabase } from '../database/connection'
 import {
@@ -291,6 +297,28 @@ export function registerIpcHandlers(db: AppDatabase): void {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       return { success: false, error: { code: 'DB_ERROR', message } }
+    }
+  })
+
+  // STATS: GET_DASHBOARD
+  ipcMain.handle(IPC_CHANNELS.STATS.GET_DASHBOARD, async (): Promise<ApiResponse<DashboardOverview>> => {
+    try {
+      const continueLearning = progressRepo.getMostRecentLesson()
+      const metrics = progressRepo.getLibraryMetrics()
+      const recentActivity = progressRepo.getRecentActivity(10)
+
+      return {
+        success: true,
+        data: {
+          continueLearning,
+          metrics,
+          recentActivity,
+        },
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Failed to get dashboard overview')
+      return { success: false, error: { code: 'STATS_ERROR', message } }
     }
   })
 }

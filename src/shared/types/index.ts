@@ -143,3 +143,36 @@ export interface SystemInfo {
   platform: string
   userDataPath: string
 }
+
+export interface RecentActivityItem {
+  courseId: string
+  courseTitle: string
+  lessonId: string
+  lessonTitle: string
+  durationSeconds: number
+  watchedSeconds: number
+  completionPercentage: number
+  completed: boolean
+  lastWatchedAt: string
+}
+
+export interface LibraryMetrics {
+  activeCourses: number
+  totalWatchedSeconds: number
+  completedLessons: number
+  totalLessons: number
+  overallCompletionPercentage: number
+}
+
+export interface ContinueLearningLesson {
+  course: Course
+  lesson: Lesson
+  progress: LessonProgress
+}
+
+export interface DashboardOverview {
+  continueLearning: ContinueLearningLesson | null
+  metrics: LibraryMetrics
+  recentActivity: RecentActivityItem[]
+}
+

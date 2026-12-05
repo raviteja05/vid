@@ -9,7 +9,7 @@
 | **Phase 3** | Folder import engine and recursive filesystem indexing | **COMPLETED** |
 | **Phase 4** | Course library, section tree, and navigation views | **COMPLETED** |
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | **COMPLETED** |
-| **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | Pending |
+| **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | **COMPLETED** |
 | **Phase 7** | Study availability rules and calendar timetable views | Pending |
 | **Phase 8** | Deterministic scheduling engine, feasibility, and ahead/behind tracking | Pending |
 | **Phase 9** | Practice tasks, assignments, and workload estimation models | Pending |
@@ -104,16 +104,43 @@
 
 ---
 
-## Next Milestone: Phase 6
-- **Objective**: Course/section/overall progress metrics and continue learning dashboard.
+## Phase 6 Detail (Completed)
+- [x] Implemented pure TypeScript progress calculation engine in `src/domain/progress/progressCalculator.ts`:
+  - `calculateDurationWeightedProgress`: computes duration-weighted completion percentage: `(sum of min(watchedSeconds, durationSeconds)) / (sum of durationSeconds) * 100`, capping watched time at duration and falling back to lesson counts when durations are zero.
+  - `calculateLessonCountProgress`: simple count-based completion percentage.
+  - `calculateRemainingDuration`: computes remaining learning seconds across unfinished lessons.
+  - `calculateProgressSummary`: computes overall summary metrics for courses and sections.
+- [x] Implemented repository queries in `src/infrastructure/repositories/progressRepository.ts`:
+  - `getMostRecentLesson()`: queries the most recently engaged lesson, joining course and lesson file metadata.
+  - `getLibraryMetrics()`: queries active courses count, total watched seconds, completed lessons count, total lessons count, and calculates library-wide duration-weighted overall completion percentage.
+  - `getRecentActivity(limit = 10)`: queries latest watch records with course title, lesson title, progress, and relative timestamp.
+- [x] Added typed IPC channel and API contracts:
+  - Channel `IPC_CHANNELS.STATS.GET_DASHBOARD: 'stats:get-dashboard'`.
+  - Defined `DashboardOverview`, `ContinueLearningLesson`, `LibraryMetrics`, and `RecentActivityItem` interfaces in `src/shared/types/index.ts`.
+  - Exposed `WindowApi.stats.getDashboard()` through `src/preload/api.ts`.
+  - Registered IPC handler in `src/main/ipc/registerIpc.ts`.
+- [x] Updated React `DashboardView.tsx`:
+  - Live data retrieval from `window.api.stats.getDashboard()`.
+  - Prominent "Continue Learning" hero banner displaying active course title, lesson title, playback position vs duration, progress bar, and "Resume Learning" button immediately routing to the Player.
+  - Four key metric cards: Active Courses, Total Learning Time (formatted as hours and minutes), Completed Lessons, and Overall Progress percentage.
+  - Recent Activity timeline with quick launch into the player.
+  - Polished empty states when no courses or activity have been recorded yet.
+- [x] Added unit and integration test suites:
+  - `tests/domain/progressCalculator.test.ts` (13 tests): verified duration-weighted math, capping, zero-duration fallback, remaining time, and summaries.
+  - `tests/repositories/dashboardStats.test.ts` (4 tests): verified `getMostRecentLesson`, `getLibraryMetrics`, and `getRecentActivity` on in-memory SQLite.
+  - `tests/components/DashboardView.test.tsx` (3 tests): verified rendering metrics, continue learning banner, player navigation, and empty states.
+- [x] Full validation: 89 passing automated tests across 21 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+
+---
+
+## Next Milestone: Phase 7
+- **Objective**: Study availability rules and calendar timetable views.
 - **Scope**:
-  - Implement comprehensive multi-level progress engine in `src/domain/progress/progressCalculator.ts`:
-    - Duration-weighted progress calculation for video lessons.
-    - Section-level and course-level progress aggregation.
-    - Overall library-wide progress and learning hours summation.
-  - Implement "Continue Learning" widget on Dashboard:
-    - Queries the most recently watched course and lesson.
-    - Displays progress bar and quick resume button restoring exact second.
-  - Implement Dashboard metrics cards: Active Courses, Total Learning Hours, Completed Lessons, Overall Progress.
-  - Implement Recent Activity timeline showing recently studied lessons with timestamps.
-  - Add integration tests for multi-level progress calculations and dashboard queries.
+  - Implement availability rule schema and repository for days of the week (`availabilityRules` in SQLite).
+  - Implement learning plan repository (`learningPlans` and `scheduleEntries`).
+  - Add IPC contracts for reading and saving weekly study hours and rest days.
+  - Build interactive Calendar timetable view (`src/renderer/src/features/calendar/CalendarView.tsx`):
+    - Weekly schedule overview showing allocated study blocks.
+    - Availability settings modal (set daily available study minutes per weekday).
+    - Manual study session scheduling or time block viewing.
+  - Add unit and integration tests for availability rules and calendar store/components.

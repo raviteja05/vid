@@ -11,6 +11,7 @@ import type {
   AppSettings,
   Course,
   CourseDetails,
+  DashboardOverview,
   LessonProgress,
   SystemInfo,
 } from '../shared/types'
@@ -62,6 +63,11 @@ export const api: WindowApi = {
     },
     saveProgress: (input: SaveLessonProgressInput): Promise<ApiResponse<LessonProgress>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.LESSON.SAVE_PROGRESS, input)
+    },
+  },
+  stats: {
+    getDashboard: (): Promise<ApiResponse<DashboardOverview>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.STATS.GET_DASHBOARD)
     },
   },
 }

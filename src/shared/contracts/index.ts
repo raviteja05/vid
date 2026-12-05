@@ -2,6 +2,7 @@ import type {
   AppSettings,
   Course,
   CourseDetails,
+  DashboardOverview,
   LessonProgress,
   SystemInfo,
 } from '../types'
@@ -33,6 +34,9 @@ export const IPC_CHANNELS = {
   LESSON: {
     GET_PROGRESS: 'lesson:get-progress',
     SAVE_PROGRESS: 'lesson:save-progress',
+  },
+  STATS: {
+    GET_DASHBOARD: 'stats:get-dashboard',
   },
   MEDIA: {
     GET_RESOLVED_PATH: 'media:get-resolved-path',
@@ -69,6 +73,9 @@ export interface WindowApi {
   lesson: {
     getProgress: (lessonId: string) => Promise<ApiResponse<LessonProgress | null>>
     saveProgress: (input: SaveLessonProgressInput) => Promise<ApiResponse<LessonProgress>>
+  }
+  stats: {
+    getDashboard: () => Promise<ApiResponse<DashboardOverview>>
   }
 }
 

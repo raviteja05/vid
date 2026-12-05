@@ -96,3 +96,16 @@
 - **Context**: Local video files must be streamed into the sandboxed renderer with instant seek capability. Chromium video elements require standard byte-range headers (`Range: bytes=start-end`) and HTTP 206 status codes to seek without downloading or buffering the entire video file.
 - **Decision**: Implement a custom privileged protocol `plh-media://` handler using Node `createReadStream({ start, end })` and Web Streams (`Readable.toWeb(stream)`), returning proper `Content-Range`, `Accept-Ranges`, and `Content-Type` headers. Enforce canonical root prefix checking to block directory traversal attacks outside the course root.
 - **Consequences**: Fast hardware-accelerated video seeking in Chromium, minimal memory footprint, and complete isolation from raw filesystem access in renderer code.
+
+---
+
+## ADR-012: Duration-Weighted Progress Metrics & Resumption Architecture
+- **Status**: Accepted
+- **Context**: Calculating course or library progress solely from raw completed lesson counts disproportionately penalizes or exaggerates progress when lesson lengths vary from 1 minute to 90 minutes. Users also require instant resumption of their most recently studied content without searching through courses.
+- **Decision**:
+  1. Implement duration-weighted progress computation in pure domain TypeScript (`src/domain/progress/progressCalculator.ts`):
+     $$\text{Progress \%} = \frac{\sum \min(\text{watchedSeconds}_i, \text{durationSeconds}_i)}{\sum \text{durationSeconds}_i} \times 100$$
+     Fall back to lesson counts if total duration is 0.
+  2. Maintain `last_watched_at` and exact playback positions in `lesson_progress` to query the most recently engaged lesson, course metadata, and activity timeline.
+  3. Expose aggregated stats via a dedicated typed IPC channel `stats:get-dashboard` to keep renderer logic pure presentation.
+- **Consequences**: Realistic, honest progress tracking across variable lesson lengths, rapid one-click "Resume Learning", and zero computational burden on the renderer thread.
