@@ -1,5 +1,7 @@
 import type {
   AppSettings,
+  AvailabilityRule,
+  CalendarScheduleData,
   Course,
   CourseDetails,
   DashboardOverview,
@@ -8,10 +10,13 @@ import type {
 } from '../types'
 import type {
   AppSettingsInput,
+  AvailabilityRuleInput,
+  GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
   RescanCourseInput,
   SaveLessonProgressInput,
+  UpdateAvailabilityInput,
 } from '../schemas'
 
 export const IPC_CHANNELS = {
@@ -37,6 +42,11 @@ export const IPC_CHANNELS = {
   },
   STATS: {
     GET_DASHBOARD: 'stats:get-dashboard',
+  },
+  CALENDAR: {
+    GET_AVAILABILITY: 'calendar:get-availability',
+    SET_AVAILABILITY: 'calendar:set-availability',
+    GET_SCHEDULE: 'calendar:get-schedule',
   },
   MEDIA: {
     GET_RESOLVED_PATH: 'media:get-resolved-path',
@@ -76,6 +86,13 @@ export interface WindowApi {
   }
   stats: {
     getDashboard: () => Promise<ApiResponse<DashboardOverview>>
+  }
+  calendar: {
+    getAvailability: () => Promise<ApiResponse<AvailabilityRule[]>>
+    setAvailability: (
+      input: UpdateAvailabilityInput | AvailabilityRuleInput[]
+    ) => Promise<ApiResponse<AvailabilityRule[]>>
+    getSchedule: (range?: GetScheduleInput) => Promise<ApiResponse<CalendarScheduleData>>
   }
 }
 

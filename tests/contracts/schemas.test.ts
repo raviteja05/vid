@@ -5,6 +5,8 @@ import {
   RelocateCourseSchema,
   SaveLessonProgressSchema,
   AppSettingsSchema,
+  AvailabilityRuleSchema,
+  UpdateAvailabilitySchema,
 } from '../../src/shared/schemas'
 
 describe('Validation Schemas', () => {
@@ -71,6 +73,40 @@ describe('Validation Schemas', () => {
 
     it('rejects out of range playback speeds', () => {
       const result = AppSettingsSchema.safeParse({ defaultPlaybackSpeed: 10.0 })
+      expect(result.success).toBe(false)
+    })
+  })
+
+  describe('UpdateAvailabilitySchema', () => {
+    it('validates a valid set of weekday rules', () => {
+      const result = UpdateAvailabilitySchema.safeParse({
+        rules: [
+          { dayOfWeek: 1, availableMinutes: 60, isRestDay: false },
+          { dayOfWeek: 2, availableMinutes: 90, isRestDay: false },
+          { dayOfWeek: 0, availableMinutes: 0, isRestDay: true },
+        ],
+      })
+      expect(result.success).toBe(true)
+    })
+
+    it('rejects invalid weekday out of 0-6 range', () => {
+      const result = UpdateAvailabilitySchema.safeParse({
+        rules: [{ dayOfWeek: 7, availableMinutes: 60, isRestDay: false }],
+      })
+      expect(result.success).toBe(false)
+    })
+
+    it('rejects minutes exceeding 1440 (24 hours)', () => {
+      const result = UpdateAvailabilitySchema.safeParse({
+        rules: [{ dayOfWeek: 1, availableMinutes: 1500, isRestDay: false }],
+      })
+      expect(result.success).toBe(false)
+    })
+
+    it('rejects negative minutes', () => {
+      const result = UpdateAvailabilitySchema.safeParse({
+        rules: [{ dayOfWeek: 1, availableMinutes: -10, isRestDay: false }],
+      })
       expect(result.success).toBe(false)
     })
   })

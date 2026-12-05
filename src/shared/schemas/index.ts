@@ -51,3 +51,27 @@ export const AppSettingsSchema = z.object({
 })
 
 export type AppSettingsInput = z.infer<typeof AppSettingsSchema>
+
+export const AvailabilityRuleSchema = z.object({
+  id: z.string().optional(),
+  dayOfWeek: z.number().int().min(0).max(6),
+  availableMinutes: z.number().int().min(0).max(1440),
+  isRestDay: z.boolean(),
+})
+
+export const UpdateAvailabilitySchema = z.object({
+  rules: z.array(AvailabilityRuleSchema).min(1).max(7),
+})
+
+export type AvailabilityRuleInput = z.infer<typeof AvailabilityRuleSchema>
+export type UpdateAvailabilityInput = z.infer<typeof UpdateAvailabilitySchema>
+
+export const GetScheduleSchema = z
+  .object({
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+  })
+  .optional()
+
+export type GetScheduleInput = z.infer<typeof GetScheduleSchema>
+

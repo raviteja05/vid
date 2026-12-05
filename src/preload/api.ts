@@ -2,13 +2,18 @@ import { ipcRenderer } from 'electron'
 import { IPC_CHANNELS, type ApiResponse, type WindowApi } from '../shared/contracts'
 import type {
   AppSettingsInput,
+  AvailabilityRuleInput,
+  GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
   RescanCourseInput,
   SaveLessonProgressInput,
+  UpdateAvailabilityInput,
 } from '../shared/schemas'
 import type {
   AppSettings,
+  AvailabilityRule,
+  CalendarScheduleData,
   Course,
   CourseDetails,
   DashboardOverview,
@@ -68,6 +73,20 @@ export const api: WindowApi = {
   stats: {
     getDashboard: (): Promise<ApiResponse<DashboardOverview>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.STATS.GET_DASHBOARD)
+    },
+  },
+  calendar: {
+    getAvailability: (): Promise<ApiResponse<AvailabilityRule[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GET_AVAILABILITY)
+    },
+    setAvailability: (
+      input: UpdateAvailabilityInput | AvailabilityRuleInput[]
+    ): Promise<ApiResponse<AvailabilityRule[]>> => {
+      const payload = Array.isArray(input) ? { rules: input } : input
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.SET_AVAILABILITY, payload)
+    },
+    getSchedule: (range?: GetScheduleInput): Promise<ApiResponse<CalendarScheduleData>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GET_SCHEDULE, range)
     },
   },
 }

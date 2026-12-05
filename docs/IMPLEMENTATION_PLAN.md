@@ -10,7 +10,7 @@
 | **Phase 4** | Course library, section tree, and navigation views | **COMPLETED** |
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | **COMPLETED** |
 | **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | **COMPLETED** |
-| **Phase 7** | Study availability rules and calendar timetable views | Pending |
+| **Phase 7** | Study availability rules and calendar timetable views | **COMPLETED** |
 | **Phase 8** | Deterministic scheduling engine, feasibility, and ahead/behind tracking | Pending |
 | **Phase 9** | Practice tasks, assignments, and workload estimation models | Pending |
 | **Phase 10** | Missed-session automatic rescheduling and learning debt calculations | Pending |
@@ -133,14 +133,50 @@
 
 ---
 
-## Next Milestone: Phase 7
-- **Objective**: Study availability rules and calendar timetable views.
+## Phase 7 Detail (Completed)
+- [x] Pure domain weekly availability model implemented in `src/domain/scheduling/availability.ts`:
+  - Default rules matching specification (Mon 60m, Tue 90m, Wed 60m, Thu 90m, Fri 60m, Sat 180m, Sun 120m -> 660m / 11.0h weekly capacity).
+  - Helper functions: `calculateWeeklyCapacityMinutes`, `calculateWeeklyCapacityHours`, `getDefaultAvailabilityRules`, `isStudyDay`, `sortRulesMondayFirst`, `sortRulesSundayFirst`.
+  - Re-exported via `src/domain/scheduling/index.ts`.
+- [x] Shared validation schemas & IPC contracts:
+  - Added `AvailabilityRuleSchema`, `UpdateAvailabilitySchema`, `GetScheduleSchema` in `src/shared/schemas/index.ts`.
+  - Added `AvailabilityRule`, `ScheduleEntry`, `ScheduleEntryType`, `ScheduleEntryStatus`, `CalendarScheduleData` in `src/shared/types/index.ts`.
+  - Added `IPC_CHANNELS.CALENDAR`: `calendar:get-availability`, `calendar:set-availability`, `calendar:get-schedule`.
+  - Implemented `window.api.calendar` in `src/preload/api.ts`.
+- [x] Availability repository implementation in `src/infrastructure/repositories/availabilityRepository.ts`:
+  - `getAvailability()`: queries `availability_rules` and auto-seeds defaults if empty, returning Monday-first sorted rules.
+  - `setAvailability()`: upserts rules by `dayOfWeek` into SQLite.
+  - `getScheduleEntries()`: queries `schedule_entries` left-joined with `courses` and `lessons` with date range filtering.
+  - `getCalendarSchedule()`: aggregates rules, schedule entries, and computed capacity metrics.
+- [x] IPC Handlers registered in `src/main/ipc/registerIpc.ts` for all calendar channels.
+- [x] Interactive Calendar View in `src/renderer/src/features/calendar/CalendarView.tsx`:
+  - Top Bar with date range display, Previous/Next/Today controls, and Day/Week/Month view mode switcher.
+  - Interactive "Weekly Study Capacity Budget" card:
+    - 7 day columns (Mon, Tue, Wed, Thu, Fri, Sat, Sun).
+    - Daily minutes inputs with quick +/- adjusters and Rest Day toggles.
+    - Live weekly hours indicator recalculating dynamically (e.g. `11.0 hrs / week`).
+    - "Save Budget" button persisting via `window.api.calendar.setAvailability()` with visual saved confirmation.
+  - Multi-mode timetable grid:
+    - Week view with 7 daily columns, capacity badges, rest day cards, and scheduled session cards.
+    - Day view with timeline breakdown and session details.
+    - Month view with day cells showing capacity and task counts.
+  - Clear empty states highlighting Phase 8 deterministic study scheduler integration.
+- [x] Comprehensive automated test coverage:
+  - `tests/domain/availability.test.ts` (15 tests): verifies capacity math, rest day exclusions, defaults, sorting, and weekday mappings.
+  - `tests/repositories/availabilityRepository.test.ts` (4 tests): verifies auto-seeding, rule updates, schedule queries, and date range filtering.
+  - `tests/components/CalendarView.test.tsx` (6 tests): verifies budget card rendering, live capacity recalculation, rest day toggles, IPC save action, view mode switching, and Phase 8 notices.
+  - `tests/contracts/schemas.test.ts`: added test suite for `UpdateAvailabilitySchema`.
+- [x] Full validation: 118 passing tests across 24 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+
+---
+
+## Next Milestone: Phase 8
+- **Objective**: Deterministic scheduling engine, feasibility, and ahead/behind tracking.
 - **Scope**:
-  - Implement availability rule schema and repository for days of the week (`availabilityRules` in SQLite).
-  - Implement learning plan repository (`learningPlans` and `scheduleEntries`).
-  - Add IPC contracts for reading and saving weekly study hours and rest days.
-  - Build interactive Calendar timetable view (`src/renderer/src/features/calendar/CalendarView.tsx`):
-    - Weekly schedule overview showing allocated study blocks.
-    - Availability settings modal (set daily available study minutes per weekday).
-    - Manual study session scheduling or time block viewing.
-  - Add unit and integration tests for availability rules and calendar store/components.
+  - Implement deterministic scheduling engine in `src/domain/scheduling/scheduler.ts` as a pure TypeScript function.
+  - Generate study plans and concrete calendar session allocations respecting daily availability budgets, lesson durations, and target deadlines without capacity overload.
+  - Calculate schedule feasibility metrics and explain shortfalls when target dates are unachievable within configured weekly budgets.
+  - Track ahead/behind status and compute progress variance against scheduled milestones.
+  - Add IPC contracts and repository methods for learning plan creation, schedule generation, and rescheduling triggers.
+  - Update CalendarView and Dashboard with study plan indicators and ahead/behind status banners.
+  - Add comprehensive unit and integration tests for the deterministic scheduling engine and plan repositories.

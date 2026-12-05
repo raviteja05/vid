@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { eq } from 'drizzle-orm'
 import * as schema from '../../src/infrastructure/repositories/schema'
 import { runMigrations } from '../../src/main/database/migrator'
 import {
@@ -256,6 +257,17 @@ describe('Dashboard Stats and Progress Queries', () => {
       lastPositionSeconds: 80,
       watchedDeltaSeconds: 80,
     })
+
+    // Explicitly order timestamps so sort order is deterministic regardless of clock resolution
+    db.update(schema.lessonProgress)
+      .set({ lastWatchedAt: '2026-01-01T10:00:00Z' })
+      .where(eq(schema.lessonProgress.lessonId, 'l1'))
+      .run()
+
+    db.update(schema.lessonProgress)
+      .set({ lastWatchedAt: '2026-01-02T10:00:00Z' })
+      .where(eq(schema.lessonProgress.lessonId, 'l2'))
+      .run()
 
     const activity = progressRepo.getRecentActivity(5)
     expect(activity.length).toBe(2)

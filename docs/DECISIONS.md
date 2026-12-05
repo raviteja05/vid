@@ -109,3 +109,16 @@
   2. Maintain `last_watched_at` and exact playback positions in `lesson_progress` to query the most recently engaged lesson, course metadata, and activity timeline.
   3. Expose aggregated stats via a dedicated typed IPC channel `stats:get-dashboard` to keep renderer logic pure presentation.
 - **Consequences**: Realistic, honest progress tracking across variable lesson lengths, rapid one-click "Resume Learning", and zero computational burden on the renderer thread.
+
+---
+
+## ADR-013: Study Availability Budgeting & Multi-View Calendar Architecture
+- **Status**: Accepted
+- **Context**: Autonomous study planning requires strict respect for the learner's real-world time constraints without scheduling sessions on rest days or exceeding daily capacity. The application must support variable weekday study budgets, live capacity recalculation, and intuitive day/week/month timetable perspectives.
+- **Decision**:
+  1. Implement domain availability rules and capacity mathematics in pure TypeScript (`src/domain/scheduling/availability.ts`), with auto-seeding defaults (Mon 60m, Tue 90m, Wed 60m, Thu 90m, Fri 60m, Sat 180m, Sun 120m -> 11.0 hrs / week).
+  2. Exclude designated rest days and 0-minute allocations from weekly capacity calculations.
+  3. Store rules in SQLite `availability_rules` indexed uniquely by `day_of_week` (0 = Sun .. 6 = Sat) with upsert semantics and auto-seeding in `AvailabilityRepository`.
+  4. Expose typed IPC channels `calendar:get-availability`, `calendar:set-availability`, and `calendar:get-schedule` through Zod validation schemas.
+  5. Provide an interactive calendar view with Day, Week, and Month modes, live weekly capacity recalculation, rest day toggles, and clear empty states anticipating Phase 8 deterministic study scheduler integration.
+- **Consequences**: Learner has full agency over their weekly study commitments, the renderer provides instant visual feedback, and the foundation is established for Phase 8 ahead/behind rescheduling.

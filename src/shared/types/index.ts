@@ -176,3 +176,37 @@ export interface DashboardOverview {
   recentActivity: RecentActivityItem[]
 }
 
+export interface AvailabilityRule {
+  id?: string
+  dayOfWeek: number // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  availableMinutes: number
+  isRestDay: boolean
+}
+
+export type ScheduleEntryType = 'LESSON' | 'PRACTICE' | 'ASSIGNMENT' | 'REVISION'
+export type ScheduleEntryStatus = 'PLANNED' | 'COMPLETED' | 'MISSED' | 'PARTIAL'
+
+export interface ScheduleEntry {
+  id: string
+  planId: string
+  courseId: string
+  courseTitle?: string
+  lessonId?: string | null
+  lessonTitle?: string | null
+  taskId?: string | null
+  entryType: ScheduleEntryType
+  scheduledStart: string
+  scheduledEnd: string
+  estimatedMinutes: number
+  actualMinutes: number
+  status: ScheduleEntryStatus
+}
+
+export interface CalendarScheduleData {
+  availabilityRules: AvailabilityRule[]
+  entries: ScheduleEntry[]
+  weeklyCapacityMinutes: number
+  weeklyCapacityHours: number
+}
+
+

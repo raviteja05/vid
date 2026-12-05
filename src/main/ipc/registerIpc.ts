@@ -2,14 +2,18 @@ import { app, dialog, ipcMain, shell } from 'electron'
 import { IPC_CHANNELS, type ApiResponse } from '../../shared/contracts'
 import {
   AppSettingsSchema,
+  GetScheduleSchema,
   ImportCourseSchema,
   OpenExternalFileSchema,
   RelocateCourseSchema,
   RescanCourseSchema,
   SaveLessonProgressSchema,
+  UpdateAvailabilitySchema,
 } from '../../shared/schemas'
 import type {
   AppSettings,
+  AvailabilityRule,
+  CalendarScheduleData,
   Course,
   DashboardOverview,
   LessonProgress,
@@ -18,6 +22,7 @@ import type {
 import { logger } from '../services/logger'
 import type { AppDatabase } from '../database/connection'
 import {
+  AvailabilityRepository,
   CourseRepository,
   ProgressRepository,
   SettingsRepository,
@@ -28,6 +33,7 @@ export function registerIpcHandlers(db: AppDatabase): void {
   const courseRepo = new CourseRepository(db)
   const progressRepo = new ProgressRepository(db)
   const settingsRepo = new SettingsRepository(db)
+  const availabilityRepo = new AvailabilityRepository(db)
   const importService = new CourseImportService(db)
 
   // APP: GET_INFO
@@ -321,4 +327,71 @@ export function registerIpcHandlers(db: AppDatabase): void {
       return { success: false, error: { code: 'STATS_ERROR', message } }
     }
   })
+
+  // CALENDAR: GET_AVAILABILITY
+  ipcMain.handle(IPC_CHANNELS.CALENDAR.GET_AVAILABILITY, async (): Promise<ApiResponse<AvailabilityRule[]>> => {
+    try {
+      const rules = availabilityRepo.getAvailability()
+      return { success: true, data: rules }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Failed to get availability rules')
+      return { success: false, error: { code: 'CALENDAR_ERROR', message } }
+    }
+  })
+
+  // CALENDAR: SET_AVAILABILITY
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.SET_AVAILABILITY,
+    async (_event, input: unknown): Promise<ApiResponse<AvailabilityRule[]>> => {
+      const normalizedInput = Array.isArray(input) ? { rules: input } : input
+      const parseResult = UpdateAvailabilitySchema.safeParse(normalizedInput)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid availability rules schema',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const updated = availabilityRepo.setAvailability(parseResult.data.rules)
+        return { success: true, data: updated }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to set availability rules')
+        return { success: false, error: { code: 'CALENDAR_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: GET_SCHEDULE
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.GET_SCHEDULE,
+    async (_event, input: unknown): Promise<ApiResponse<CalendarScheduleData>> => {
+      const parseResult = GetScheduleSchema.safeParse(input ?? {})
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid schedule query parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const schedule = availabilityRepo.getCalendarSchedule(parseResult.data)
+        return { success: true, data: schedule }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to get calendar schedule')
+        return { success: false, error: { code: 'CALENDAR_ERROR', message } }
+      }
+    }
+  )
 }
