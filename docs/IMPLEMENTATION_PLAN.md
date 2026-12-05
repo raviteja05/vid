@@ -170,13 +170,54 @@
 
 ---
 
-## Next Milestone: Phase 8
-- **Objective**: Deterministic scheduling engine, feasibility, and ahead/behind tracking.
+## Phase 8 Detail (Completed)
+- [x] Implemented pure TypeScript deterministic scheduling engine in `src/domain/scheduling/scheduler.ts`:
+  - `calculateLessonEstimatedMinutes`: applies optional buffer time percentage and enforces a minimum 1-minute floor.
+  - `analyzeFeasibility`: calculates total required hours/minutes, sequential projected realistic completion date based on active weekly availability rules, checks deadline feasibility against target dates, and provides shortfall hours/minutes with explanations.
+  - `generateSchedule`: sequentially allocates course lessons across active study days, respects daily available capacity without overloading, splits lessons across sessions or days when duration exceeds daily capacity or `maxSessionMinutes`, skips rest days and 0-minute days, and generates ISO timestamped `ScheduledSession` entries.
+  - `calculateScheduleStatus`: evaluates planned minutes to date vs total completed minutes, determines ahead/behind status (`ON_TRACK`, `AHEAD`, `BEHIND`), and computes `learningDebtMinutes` and `learningDebtHours` from past unfinished sessions.
+  - Re-exported via `src/domain/scheduling/index.ts`.
+- [x] Shared validation schemas, types, and IPC contracts:
+  - `src/shared/schemas/index.ts`: added `GenerateScheduleSchema`, `ClearScheduleSchema`, and `GetPlanStatusSchema`.
+  - `src/shared/types/index.ts`: defined `AheadBehindStatus`, `LearningPlan`, `FeasibilityReport`, `SchedulePlanStatus`, and expanded `CalendarScheduleData` with `activePlan` and `planStatus`.
+  - `src/shared/contracts/index.ts`: defined `IPC_CHANNELS.CALENDAR`: `GENERATE_SCHEDULE`, `CLEAR_SCHEDULE`, `GET_PLAN_STATUS`, and typed `WindowApi.calendar` methods.
+  - `src/preload/api.ts`: implemented `generateSchedule`, `clearSchedule`, and `getPlanStatus` invoking IPC.
+- [x] Schedule repository implementation in `src/infrastructure/repositories/scheduleRepository.ts`:
+  - `getActivePlan(courseId?)`: retrieves the current active learning plan from SQLite.
+  - `saveSchedulePlan(planData, entries)`: atomic SQLite transaction deactivating prior active plans for the course, saving new plan, and persisting concrete schedule entries.
+  - `clearPlan(planId)`: cascades deletion of schedule entries and removes the learning plan.
+  - `getPlanStatus(planId?, referenceDate?)`: computes ahead/behind progress metrics, variance, and learning debt joining lessons and `lesson_progress`.
+  - Re-exported via `src/infrastructure/repositories/index.ts`.
+  - Enhanced `AvailabilityRepository.getCalendarSchedule` to bundle `activePlan` and `planStatus`.
+- [x] IPC Handlers registered in `src/main/ipc/registerIpc.ts`:
+  - Wired `calendar:generate-schedule`, `calendar:clear-schedule`, and `calendar:get-plan-status` with Zod validation, lesson tree flattening, and error handling.
+- [x] Calendar UI integration in `src/renderer/src/features/calendar/CalendarView.tsx`:
+  - "New Study Plan" button opening the Plan Generator Modal.
+  - Plan Generator Modal:
+    - Select course from imported library.
+    - Plan title customization and target completion date picker.
+    - Live Feasibility Preview showing required hours, daily pace needed, feasible badge or deadline warning with earliest projected completion date.
+    - Deterministic schedule generation action.
+  - Active Plan Status Bar on Calendar:
+    - Active plan title, course badge, start date, target date, and projected completion date.
+    - Ahead/Behind status badge (`On Track`, `Ahead by Xm`, `Behind: Ym Learning Debt`).
+    - Feasibility badge (`Feasible`, `Deadline Warning`).
+    - "Clear Plan" button with confirmation.
+  - Timetable session rendering across Day, Week, and Month views showing lesson title, time slot, duration, and status badge.
+- [x] Comprehensive automated test coverage (143 passing tests across 27 suites):
+  - `tests/domain/scheduler.test.ts` (11 tests): verifies feasibility math, shortfall computation, projected dates, sequential day allocation, rest day skipping, session duration constraints, ahead/behind variance, and learning debt.
+  - `tests/repositories/scheduleRepository.test.ts` (4 tests): verifies atomic plan & entry persistence, prior plan deactivation, cascading clearing, and plan status computation.
+  - `tests/components/CalendarSchedule.test.tsx` (5 tests): verifies active plan status bar, scheduled session rendering in timetable, plan generator modal interaction, generation IPC invocation, and plan clearing.
+  - `tests/contracts/schemas.test.ts`: added test suites for `GenerateScheduleSchema` and `ClearScheduleSchema`.
+- [x] Full validation: 143 passing tests across 27 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+
+---
+
+## Next Milestone: Phase 9
+- **Objective**: Practice task and assignment workflow, submission simulation, and milestone progress.
 - **Scope**:
-  - Implement deterministic scheduling engine in `src/domain/scheduling/scheduler.ts` as a pure TypeScript function.
-  - Generate study plans and concrete calendar session allocations respecting daily availability budgets, lesson durations, and target deadlines without capacity overload.
-  - Calculate schedule feasibility metrics and explain shortfalls when target dates are unachievable within configured weekly budgets.
-  - Track ahead/behind status and compute progress variance against scheduled milestones.
-  - Add IPC contracts and repository methods for learning plan creation, schedule generation, and rescheduling triggers.
-  - Update CalendarView and Dashboard with study plan indicators and ahead/behind status banners.
-  - Add comprehensive unit and integration tests for the deterministic scheduling engine and plan repositories.
+  - Implement practice tasks and assignments domain logic and schemas.
+  - Add task tracking repository and IPC channels for creating, updating, and completing practice tasks and assignments.
+  - Support assignment milestone deadlines integrated into calendar scheduling.
+  - Build UI views for Practice & Assignments feature tab.
+  - Add unit and integration tests for practice task persistence and UI workflows.

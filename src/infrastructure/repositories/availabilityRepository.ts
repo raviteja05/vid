@@ -16,6 +16,7 @@ import {
   getDefaultAvailabilityRules,
   sortRulesMondayFirst,
 } from '../../domain/scheduling/availability'
+import { ScheduleRepository } from './scheduleRepository'
 
 export class AvailabilityRepository {
   constructor(private readonly db: AppDatabase) {}
@@ -170,12 +171,17 @@ export class AvailabilityRepository {
     const entries = this.getScheduleEntries(range?.startDate, range?.endDate)
     const weeklyCapacityMinutes = calculateWeeklyCapacityMinutes(rules)
     const weeklyCapacityHours = calculateWeeklyCapacityHours(rules)
+    const scheduleRepo = new ScheduleRepository(this.db)
+    const activePlan = scheduleRepo.getActivePlan()
+    const planStatus = activePlan ? scheduleRepo.getPlanStatus(activePlan.id) : null
 
     return {
       availabilityRules: rules,
       entries,
       weeklyCapacityMinutes,
       weeklyCapacityHours,
+      activePlan,
+      planStatus,
     }
   }
 }

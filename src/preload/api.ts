@@ -3,6 +3,8 @@ import { IPC_CHANNELS, type ApiResponse, type WindowApi } from '../shared/contra
 import type {
   AppSettingsInput,
   AvailabilityRuleInput,
+  ClearScheduleInput,
+  GenerateScheduleInput,
   GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
@@ -17,7 +19,11 @@ import type {
   Course,
   CourseDetails,
   DashboardOverview,
+  FeasibilityReport,
+  LearningPlan,
   LessonProgress,
+  ScheduleEntry,
+  SchedulePlanStatus,
   SystemInfo,
 } from '../shared/types'
 
@@ -87,6 +93,23 @@ export const api: WindowApi = {
     },
     getSchedule: (range?: GetScheduleInput): Promise<ApiResponse<CalendarScheduleData>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GET_SCHEDULE, range)
+    },
+    generateSchedule: (
+      input: GenerateScheduleInput
+    ): Promise<
+      ApiResponse<{
+        plan: LearningPlan
+        entries: ScheduleEntry[]
+        feasibility: FeasibilityReport
+      }>
+    > => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GENERATE_SCHEDULE, input)
+    },
+    clearSchedule: (planId: string): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.CLEAR_SCHEDULE, { planId })
+    },
+    getPlanStatus: (planId?: string): Promise<ApiResponse<SchedulePlanStatus | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GET_PLAN_STATUS, { planId })
     },
   },
 }

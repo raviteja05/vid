@@ -10,9 +10,11 @@
    - **Resolved**: Pure TypeScript progress engine (`progressCalculator.ts`) calculating duration-weighted progress, remaining duration, and section/course summaries. SQLite queries for active courses, total learning hours, completed lessons, overall progress, most recent lesson, and recent activity timeline. Live "Continue Learning" dashboard banner with one-click resume into the player.
 4. **Study Availability & Calendar Timetable**:
    - **Resolved**: Weekly capacity budgeting model (`availability.ts`), SQLite persistence with auto-seeding (`availabilityRepository.ts`), typed IPC bridge, and interactive multi-view calendar (`CalendarView.tsx`) with Day, Week, and Month perspectives, daily minutes adjustment, rest day toggles, and live capacity recalculation.
-5. **Deterministic Scheduling Engine & Ahead/Behind Tracking (Scheduled for Phase 8)**:
-   - Automatic allocation of course lessons and practice sessions into available weekly capacity budgets will be activated in Phase 8.
-6. **Analytics Dashboards & Workload Forecasting (Scheduled for Phase 12)**:
+5. **Deterministic Scheduling Engine & Ahead/Behind Tracking**:
+   - **Resolved**: Pure TypeScript deterministic scheduling engine (`scheduler.ts`) with deadline feasibility analysis, shortfall calculations, sequential day allocation, rest day skipping, session splitting, ahead/behind status tracking (`ON_TRACK`, `AHEAD`, `BEHIND`), and learning debt calculation. SQLite plan and session persistence in `scheduleRepository.ts`, Plan Generator modal with live feasibility preview, active plan status bar, and concrete timetable rendering in `CalendarView.tsx`.
+6. **Practice & Assignments Workflow (Scheduled for Phase 9)**:
+   - Practice task creation, assignment tracking, submission simulation, and milestone deadlines integrated into calendar scheduling are scheduled for Phase 9.
+7. **Analytics Dashboards & Workload Forecasting (Scheduled for Phase 12)**:
    - Full Recharts visualizations for workload projections, completion curves, and study time heatmaps are scheduled for Phase 12.
 
 ---

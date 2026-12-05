@@ -207,6 +207,58 @@ export interface CalendarScheduleData {
   entries: ScheduleEntry[]
   weeklyCapacityMinutes: number
   weeklyCapacityHours: number
+  activePlan?: LearningPlan | null
+  planStatus?: SchedulePlanStatus | null
 }
+
+export type AheadBehindStatus = 'ON_TRACK' | 'AHEAD' | 'BEHIND'
+
+export interface LearningPlan {
+  id: string
+  title: string
+  startDate: string
+  targetDate?: string | null
+  status: 'ACTIVE' | 'COMPLETED' | 'PAUSED'
+  createdAt: string
+  courseId?: string
+  courseTitle?: string
+  totalEntries?: number
+}
+
+export interface FeasibilityReport {
+  isFeasible: boolean
+  totalRequiredMinutes: number
+  totalRequiredHours: number
+  availableCapacityMinutes: number
+  availableCapacityHours: number
+  shortfallMinutes: number
+  shortfallHours: number
+  projectedCompletionDate: string
+  targetDate?: string
+  dailyPaceMinutesNeeded?: number
+  explanation: string
+}
+
+export interface SchedulePlanStatus {
+  planId: string
+  planTitle: string
+  courseId?: string
+  courseTitle?: string
+  startDate: string
+  targetDate?: string | null
+  status: AheadBehindStatus
+  varianceMinutes: number
+  learningDebtMinutes: number
+  learningDebtHours: number
+  plannedMinutesToDate: number
+  completedMinutesToDate: number
+  totalPlannedMinutes: number
+  totalCompletedMinutes: number
+  totalLessons: number
+  completedLessons: number
+  isFeasible: boolean
+  projectedCompletionDate: string
+}
+
 
 

@@ -13,8 +13,18 @@ import {
   CalendarDays,
   Sparkles,
   Layers,
+  Trash2,
+  X,
+  Target,
+  AlertCircle,
 } from 'lucide-react'
-import type { AvailabilityRule, CalendarScheduleData, ScheduleEntry } from '../../../../shared/types'
+import type {
+  AvailabilityRule,
+  CalendarScheduleData,
+  Course,
+  ScheduleEntry,
+  SchedulePlanStatus,
+} from '../../../../shared/types'
 import {
   calculateWeeklyCapacityHours,
   calculateWeeklyCapacityMinutes,
@@ -23,10 +33,14 @@ import {
   WEEKDAY_NAMES,
   WEEKDAY_SHORT_NAMES,
 } from '../../../../domain/scheduling/availability'
+import {
+  analyzeFeasibility,
+  formatIsoDate,
+  addDays,
+} from '../../../../domain/scheduling/scheduler'
 
 type ViewMode = 'day' | 'week' | 'month'
 
-// Date helper utilities
 function getStartOfWeek(date: Date): Date {
   const d = new Date(date)
   const day = d.getDay()
@@ -62,6 +76,17 @@ export const CalendarView: React.FC = () => {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false)
   const saveTimeoutRef = React.useRef<NodeJS.Timeout | null>(null)
 
+  // Plan Generator Modal State
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState<boolean>(false)
+  const [courses, setCourses] = useState<Course[]>([])
+  const [selectedCourseId, setSelectedCourseId] = useState<string>('')
+  const [planTitle, setPlanTitle] = useState<string>('')
+  const [targetDate, setTargetDate] = useState<string>('')
+  const [maxSessionMinutes, setMaxSessionMinutes] = useState<number>(90)
+  const [bufferPercentage, setBufferPercentage] = useState<number>(10)
+  const [isGenerating, setIsGenerating] = useState<boolean>(false)
+  const [generateError, setGenerateError] = useState<string | null>(null)
+
   useEffect(() => {
     return () => {
       if (saveTimeoutRef.current) {
@@ -70,46 +95,63 @@ export const CalendarView: React.FC = () => {
     }
   }, [])
 
-  // Fetch initial data
-  useEffect(() => {
-    let isMounted = true
+  // Load calendar schedule and availability rules
+  const refreshCalendarData = async () => {
+    try {
+      if (window.api?.calendar) {
+        const [availRes, schedRes] = await Promise.all([
+          window.api.calendar.getAvailability(),
+          window.api.calendar.getSchedule(),
+        ])
 
-    async function loadCalendarData() {
-      setIsLoading(true)
-      try {
-        if (window.api?.calendar) {
-          const [availRes, schedRes] = await Promise.all([
-            window.api.calendar.getAvailability(),
-            window.api.calendar.getSchedule(),
-          ])
-
-          if (isMounted) {
-            if (availRes?.success && availRes.data && availRes.data.length > 0) {
-              setRules(sortRulesMondayFirst(availRes.data))
-            } else {
-              setRules(getDefaultAvailabilityRules())
-            }
-
-            if (schedRes?.success && schedRes.data) {
-              setScheduleData(schedRes.data)
-            }
-          }
+        if (availRes?.success && availRes.data && availRes.data.length > 0) {
+          setRules(sortRulesMondayFirst(availRes.data))
+        } else {
+          setRules(getDefaultAvailabilityRules())
         }
-      } catch (err) {
-        console.error('Failed to load calendar data:', err)
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
+
+        if (schedRes?.success && schedRes.data) {
+          setScheduleData(schedRes.data)
         }
       }
+    } catch (err) {
+      console.error('Failed to load calendar data:', err)
+    } finally {
+      setIsLoading(false)
     }
+  }
 
-    loadCalendarData()
-
-    return () => {
-      isMounted = false
-    }
+  useEffect(() => {
+    setIsLoading(true)
+    refreshCalendarData()
   }, [])
+
+  // Load courses when opening plan generator modal
+  useEffect(() => {
+    if (isPlanModalOpen) {
+      async function loadCourses() {
+        if (window.api?.course?.listCourses) {
+          try {
+            const res = await window.api.course.listCourses()
+            if (res.success && res.data) {
+              setCourses(res.data)
+              if (res.data.length > 0 && !selectedCourseId) {
+                const first = res.data[0]
+                setSelectedCourseId(first.id)
+                setPlanTitle(`${first.title} Study Plan`)
+                // Default target date 14 days out
+                const defaultTarget = addDays(new Date(), 14)
+                setTargetDate(formatDateKey(defaultTarget))
+              }
+            }
+          } catch (err) {
+            console.error('Failed to load courses for plan modal:', err)
+          }
+        }
+      }
+      loadCourses()
+    }
+  }, [isPlanModalOpen])
 
   // Live weekly capacity
   const weeklyHours = useMemo(() => calculateWeeklyCapacityHours(rules), [rules])
@@ -184,7 +226,6 @@ export const CalendarView: React.FC = () => {
           saveTimeoutRef.current = setTimeout(() => setSaveSuccess(false), 2500)
         }
       } else {
-        // Fallback for standalone/mocked environments
         setHasUnsavedChanges(false)
         setSaveSuccess(true)
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
@@ -214,24 +255,20 @@ export const CalendarView: React.FC = () => {
     const firstDay = new Date(year, month, 1)
     const lastDay = new Date(year, month + 1, 0)
 
-    // Monday-based offset for the first day
     let startOffset = firstDay.getDay() - 1
     if (startOffset < 0) startOffset = 6
 
     const days: Array<{ date: Date; isCurrentMonth: boolean }> = []
 
-    // Previous month padding
     for (let i = startOffset; i > 0; i--) {
       const d = new Date(year, month, 1 - i)
       days.push({ date: d, isCurrentMonth: false })
     }
 
-    // Current month days
     for (let i = 1; i <= lastDay.getDate(); i++) {
       days.push({ date: new Date(year, month, i), isCurrentMonth: true })
     }
 
-    // Next month padding to fill grid to multiple of 7
     const remaining = (7 - (days.length % 7)) % 7
     for (let i = 1; i <= remaining; i++) {
       days.push({ date: new Date(year, month + 1, i), isCurrentMonth: false })
@@ -271,7 +308,91 @@ export const CalendarView: React.FC = () => {
     return scheduleData.entries.filter((entry: ScheduleEntry) => entry.scheduledStart.startsWith(key))
   }
 
+  // Selected course for feasibility calculation in modal
+  const selectedCourse = useMemo(() => {
+    return courses.find((c) => c.id === selectedCourseId)
+  }, [courses, selectedCourseId])
+
+  // Live feasibility preview in modal
+  const feasibilityPreview = useMemo(() => {
+    if (!selectedCourse) return null
+    const duration = selectedCourse.totalDurationSeconds || 3600
+    const mockLesson = {
+      id: 'preview',
+      courseId: selectedCourse.id,
+      title: selectedCourse.title,
+      durationSeconds: duration,
+      sortOrder: 0,
+    }
+    return analyzeFeasibility({
+      lessons: [mockLesson],
+      rules,
+      startDate: formatDateKey(new Date()),
+      targetDate: targetDate || undefined,
+      bufferPercentage,
+    })
+  }, [selectedCourse, rules, targetDate, bufferPercentage])
+
+  // Generate schedule action
+  const handleGenerateSchedule = async () => {
+    if (!selectedCourseId) {
+      setGenerateError('Please select a course.')
+      return
+    }
+    if (!planTitle.trim()) {
+      setGenerateError('Please enter a plan title.')
+      return
+    }
+
+    setIsGenerating(true)
+    setGenerateError(null)
+
+    try {
+      if (window.api?.calendar?.generateSchedule) {
+        const res = await window.api.calendar.generateSchedule({
+          courseId: selectedCourseId,
+          planTitle: planTitle.trim(),
+          targetDate: targetDate || undefined,
+          startDate: formatDateKey(new Date()),
+          maxSessionMinutes,
+          bufferPercentage,
+        })
+
+        if (res.success) {
+          setIsPlanModalOpen(false)
+          await refreshCalendarData()
+        } else {
+          setGenerateError(res.error?.message || 'Failed to generate schedule')
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setGenerateError(msg)
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  // Clear active schedule action
+  const handleClearPlan = async (planId: string) => {
+    if (!confirm('Are you sure you want to clear this study plan and its scheduled sessions?')) {
+      return
+    }
+    try {
+      if (window.api?.calendar?.clearSchedule) {
+        const res = await window.api.calendar.clearSchedule(planId)
+        if (res.success) {
+          await refreshCalendarData()
+        }
+      }
+    } catch (err) {
+      console.error('Failed to clear plan:', err)
+    }
+  }
+
   const today = new Date()
+  const activePlan = scheduleData?.activePlan
+  const planStatus = scheduleData?.planStatus
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -284,7 +405,16 @@ export const CalendarView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* New Plan Button */}
+          <button
+            onClick={() => setIsPlanModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white shadow-sm shadow-purple-600/30 transition-all"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>New Study Plan</span>
+          </button>
+
           {/* View mode switcher */}
           <div className="inline-flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1">
             {(['day', 'week', 'month'] as ViewMode[]).map((mode) => (
@@ -331,6 +461,101 @@ export const CalendarView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Active Plan Status Bar */}
+      {activePlan && (
+        <div
+          data-testid="active-plan-status-bar"
+          className="rounded-xl bg-slate-900/90 border border-purple-900/40 p-4 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="flex items-start md:items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0 mt-0.5 md:mt-0">
+              <Target className="w-4 h-4" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-white tracking-tight">
+                  {activePlan.title}
+                </h3>
+                {activePlan.courseTitle && (
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                    {activePlan.courseTitle}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                <span>Start: <strong className="text-slate-300">{activePlan.startDate}</strong></span>
+                {activePlan.targetDate && (
+                  <span>Deadline: <strong className="text-slate-300">{activePlan.targetDate}</strong></span>
+                )}
+                {planStatus?.projectedCompletionDate && (
+                  <span>Projected: <strong className="text-slate-300">{planStatus.projectedCompletionDate}</strong></span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Ahead/Behind Status Badge */}
+            {planStatus && (
+              <>
+                {planStatus.status === 'ON_TRACK' && (
+                  <span
+                    data-testid="status-badge"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>On Track</span>
+                  </span>
+                )}
+                {planStatus.status === 'AHEAD' && (
+                  <span
+                    data-testid="status-badge"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Ahead by {planStatus.varianceMinutes}m</span>
+                  </span>
+                )}
+                {planStatus.status === 'BEHIND' && (
+                  <span
+                    data-testid="status-badge"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Behind: {planStatus.learningDebtMinutes}m Debt</span>
+                  </span>
+                )}
+
+                {/* Feasibility Badge */}
+                {planStatus.isFeasible ? (
+                  <span
+                    data-testid="feasibility-badge"
+                    className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                  >
+                    Feasible
+                  </span>
+                ) : (
+                  <span
+                    data-testid="feasibility-badge"
+                    className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                  >
+                    Deadline Warning
+                  </span>
+                )}
+              </>
+            )}
+
+            <button
+              onClick={() => handleClearPlan(activePlan.id)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear Plan</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Weekly Capacity Budget Card */}
       <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
@@ -786,6 +1011,194 @@ export const CalendarView: React.FC = () => {
               practice tasks, and review sessions will be automatically scheduled into these
               available capacity windows without exceeding your configured limits.
             </p>
+          </div>
+          <button
+            onClick={() => setIsPlanModalOpen(true)}
+            className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shrink-0 shadow-lg shadow-purple-600/30 transition-all flex items-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>New Study Plan</span>
+          </button>
+        </div>
+      )}
+
+      {/* Plan Generator Modal */}
+      {isPlanModalOpen && (
+        <div
+          data-testid="plan-generator-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl relative">
+            <button
+              onClick={() => setIsPlanModalOpen(false)}
+              className="absolute top-4 right-4 p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-purple-400">
+                <Sparkles className="w-5 h-5" />
+                <h2 className="text-base font-bold text-white tracking-tight">
+                  Generate Study Plan
+                </h2>
+              </div>
+              <p className="text-xs text-slate-400">
+                Select a course and target completion date to calculate deterministic scheduling.
+              </p>
+            </div>
+
+            {generateError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center gap-2 text-xs text-rose-400">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{generateError}</span>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {/* Select Course */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">Target Course</label>
+                <select
+                  data-testid="course-select"
+                  value={selectedCourseId}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    setSelectedCourseId(id)
+                    const found = courses.find((c) => c.id === id)
+                    if (found) {
+                      setPlanTitle(`${found.title} Study Plan`)
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:border-purple-500 focus:outline-none"
+                >
+                  {courses.length === 0 && (
+                    <option value="">No imported courses available</option>
+                  )}
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.totalLessons} lessons)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Plan Title */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">Plan Title</label>
+                <input
+                  type="text"
+                  data-testid="plan-title-input"
+                  value={planTitle}
+                  onChange={(e) => setPlanTitle(e.target.value)}
+                  placeholder="e.g. Full Stack Web Mastery"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:border-purple-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Target Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-300">Target Date</label>
+                  <input
+                    type="date"
+                    data-testid="target-date-input"
+                    value={targetDate}
+                    min={formatDateKey(new Date())}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-300">Max Session Time</label>
+                  <select
+                    value={maxSessionMinutes}
+                    onChange={(e) => setMaxSessionMinutes(parseInt(e.target.value, 10))}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:border-purple-500 focus:outline-none"
+                  >
+                    <option value={45}>45 minutes</option>
+                    <option value={60}>60 minutes</option>
+                    <option value={90}>90 minutes</option>
+                    <option value={120}>120 minutes</option>
+                    <option value={180}>180 minutes</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Live Feasibility Preview */}
+              {feasibilityPreview && (
+                <div
+                  data-testid="feasibility-preview"
+                  className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-300">Feasibility Preview</span>
+                    {feasibilityPreview.isFeasible ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Feasible</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Deadline Warning</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {feasibilityPreview.explanation}
+                  </p>
+
+                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800/80 text-[10px]">
+                    <div>
+                      <span className="text-slate-500 block">Required Time</span>
+                      <strong className="text-slate-200">
+                        {feasibilityPreview.totalRequiredHours} hrs
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Pace Needed</span>
+                      <strong className="text-slate-200">
+                        {feasibilityPreview.dailyPaceMinutesNeeded ?? 0} m / study day
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Projected Finish</span>
+                      <strong className="text-slate-200">
+                        {feasibilityPreview.projectedCompletionDate}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsPlanModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleGenerateSchedule}
+                disabled={isGenerating || !selectedCourseId}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/30 transition-all disabled:opacity-50"
+              >
+                {isGenerating ? (
+                  <span>Generating Plan...</span>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Generate Schedule</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

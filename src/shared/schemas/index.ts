@@ -75,3 +75,29 @@ export const GetScheduleSchema = z
 
 export type GetScheduleInput = z.infer<typeof GetScheduleSchema>
 
+export const GenerateScheduleSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+  planTitle: z.string().min(1, 'Plan title is required'),
+  targetDate: z.string().optional(),
+  startDate: z.string().optional(),
+  maxSessionMinutes: z.number().int().min(15).max(720).optional(),
+  bufferPercentage: z.number().min(0).max(100).optional(),
+})
+
+export type GenerateScheduleInput = z.infer<typeof GenerateScheduleSchema>
+
+export const ClearScheduleSchema = z.object({
+  planId: z.string().uuid('Invalid plan ID format'),
+})
+
+export type ClearScheduleInput = z.infer<typeof ClearScheduleSchema>
+
+export const GetPlanStatusSchema = z
+  .object({
+    planId: z.string().uuid('Invalid plan ID format').optional(),
+    courseId: z.string().uuid('Invalid course ID format').optional(),
+  })
+  .optional()
+
+export type GetPlanStatusInput = z.infer<typeof GetPlanStatusSchema>
+

@@ -5,12 +5,19 @@ import type {
   Course,
   CourseDetails,
   DashboardOverview,
+  FeasibilityReport,
+  LearningPlan,
   LessonProgress,
+  ScheduleEntry,
+  SchedulePlanStatus,
   SystemInfo,
 } from '../types'
 import type {
   AppSettingsInput,
   AvailabilityRuleInput,
+  ClearScheduleInput,
+  GenerateScheduleInput,
+  GetPlanStatusInput,
   GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
@@ -47,6 +54,9 @@ export const IPC_CHANNELS = {
     GET_AVAILABILITY: 'calendar:get-availability',
     SET_AVAILABILITY: 'calendar:set-availability',
     GET_SCHEDULE: 'calendar:get-schedule',
+    GENERATE_SCHEDULE: 'calendar:generate-schedule',
+    CLEAR_SCHEDULE: 'calendar:clear-schedule',
+    GET_PLAN_STATUS: 'calendar:get-plan-status',
   },
   MEDIA: {
     GET_RESOLVED_PATH: 'media:get-resolved-path',
@@ -93,6 +103,17 @@ export interface WindowApi {
       input: UpdateAvailabilityInput | AvailabilityRuleInput[]
     ) => Promise<ApiResponse<AvailabilityRule[]>>
     getSchedule: (range?: GetScheduleInput) => Promise<ApiResponse<CalendarScheduleData>>
+    generateSchedule: (
+      input: GenerateScheduleInput
+    ) => Promise<
+      ApiResponse<{
+        plan: LearningPlan
+        entries: ScheduleEntry[]
+        feasibility: FeasibilityReport
+      }>
+    >
+    clearSchedule: (planId: string) => Promise<ApiResponse<boolean>>
+    getPlanStatus: (planId?: string) => Promise<ApiResponse<SchedulePlanStatus | null>>
   }
 }
 

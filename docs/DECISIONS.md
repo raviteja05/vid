@@ -122,3 +122,20 @@
   4. Expose typed IPC channels `calendar:get-availability`, `calendar:set-availability`, and `calendar:get-schedule` through Zod validation schemas.
   5. Provide an interactive calendar view with Day, Week, and Month modes, live weekly capacity recalculation, rest day toggles, and clear empty states anticipating Phase 8 deterministic study scheduler integration.
 - **Consequences**: Learner has full agency over their weekly study commitments, the renderer provides instant visual feedback, and the foundation is established for Phase 8 ahead/behind rescheduling.
+
+---
+
+## ADR-014: Deterministic Scheduling Engine and Ahead/Behind Tracking
+- **Status**: Accepted
+- **Context**: Learners need realistic study plans that budget course content into available daily time slots without capacity overload. Rigid fixed-daily quotas fail because real courses have uneven lesson lengths and students encounter unexpected delays or advance early. The application must deterministically compute whether deadlines are achievable, explain capacity shortfalls, allocate concrete sessions, and track learning debt.
+- **Decision**:
+  1. **Pure TypeScript Engine**: Implement pure algorithms in `src/domain/scheduling/scheduler.ts` with zero UI or Electron dependencies:
+     - `analyzeFeasibility`: Simulates daily capacity iteratively starting from a start date against active weekly availability rules. Determines deadline feasibility, calculates shortfall minutes/hours if unachievable, and projects realistic completion dates.
+     - `generateSchedule`: Deterministically maps uncompleted lessons across study days, respecting daily capacity limits. Lessons exceeding remaining capacity or `maxSessionMinutes` are split across sessions/days. Rest days and 0-minute days are skipped. Outputs concrete ISO timestamped `ScheduledSession` entries.
+     - `calculateScheduleStatus`: Evaluates planned minutes to date vs completed minutes, categorizes progress as `ON_TRACK`, `AHEAD`, or `BEHIND`, and computes `learningDebtMinutes` and `learningDebtHours` for past unfinished sessions.
+  2. **Persistence & Atomic Transactions**: Manage `learning_plans` and `schedule_entries` tables via `ScheduleRepository` using atomic SQLite transactions. Creating a new plan deactivates existing active plans for that course to ensure single-active-plan consistency. Deletion cascades cleanly.
+  3. **Interactive UI Integration**: Provide a Plan Generator Modal with live feasibility preview, course selector, and target date picker. Render active plan indicators, ahead/behind badges, deadline warning badges, and concrete timetable session cards across Day, Week, and Month views.
+- **Consequences**:
+  - Learners receive honest, mathematical feasibility feedback before committing to a schedule.
+  - Missed study sessions become explicit learning debt metrics rather than silent plan drift.
+  - Zero external scheduling dependencies or LLM hallucinations; 100% deterministic and reproducible.

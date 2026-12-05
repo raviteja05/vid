@@ -2,6 +2,9 @@ import { app, dialog, ipcMain, shell } from 'electron'
 import { IPC_CHANNELS, type ApiResponse } from '../../shared/contracts'
 import {
   AppSettingsSchema,
+  ClearScheduleSchema,
+  GenerateScheduleSchema,
+  GetPlanStatusSchema,
   GetScheduleSchema,
   ImportCourseSchema,
   OpenExternalFileSchema,
@@ -15,8 +18,13 @@ import type {
   AvailabilityRule,
   CalendarScheduleData,
   Course,
+  CourseSectionDetail,
   DashboardOverview,
+  FeasibilityReport,
+  LearningPlan,
   LessonProgress,
+  ScheduleEntry,
+  SchedulePlanStatus,
   SystemInfo,
 } from '../../shared/types'
 import { logger } from '../services/logger'
@@ -25,15 +33,18 @@ import {
   AvailabilityRepository,
   CourseRepository,
   ProgressRepository,
+  ScheduleRepository,
   SettingsRepository,
 } from '../../infrastructure/repositories'
 import { CourseImportService } from '../services/courseImportService'
+import { generateSchedule, formatIsoDate, type SchedulableLesson } from '../../domain/scheduling/scheduler'
 
 export function registerIpcHandlers(db: AppDatabase): void {
   const courseRepo = new CourseRepository(db)
   const progressRepo = new ProgressRepository(db)
   const settingsRepo = new SettingsRepository(db)
   const availabilityRepo = new AvailabilityRepository(db)
+  const scheduleRepo = new ScheduleRepository(db)
   const importService = new CourseImportService(db)
 
   // APP: GET_INFO
@@ -391,6 +402,174 @@ export function registerIpcHandlers(db: AppDatabase): void {
         const message = err instanceof Error ? err.message : String(err)
         logger.error({ error: message }, 'Failed to get calendar schedule')
         return { success: false, error: { code: 'CALENDAR_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: GENERATE_SCHEDULE
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.GENERATE_SCHEDULE,
+    async (
+      _event,
+      input: unknown
+    ): Promise<
+      ApiResponse<{
+        plan: LearningPlan
+        entries: ScheduleEntry[]
+        feasibility: FeasibilityReport
+      }>
+    > => {
+      const parseResult = GenerateScheduleSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid schedule generation parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      const { courseId, planTitle, targetDate, startDate, maxSessionMinutes, bufferPercentage } =
+        parseResult.data
+
+      try {
+        const courseDetails = courseRepo.getCourseDetails(courseId)
+        if (!courseDetails) {
+          return {
+            success: false,
+            error: { code: 'COURSE_NOT_FOUND', message: 'Course not found' },
+          }
+        }
+
+        // Collect all lessons from sections hierarchy
+        const allLessons: SchedulableLesson[] = []
+        function collectLessons(sections: CourseSectionDetail[]) {
+          for (const sec of sections) {
+            for (const l of sec.lessons) {
+              allLessons.push({
+                id: l.id,
+                courseId: l.courseId,
+                title: l.title,
+                durationSeconds: l.durationSeconds,
+                sortOrder: l.sortOrder,
+                completed: l.completed ?? false,
+              })
+            }
+            if (sec.subsections && sec.subsections.length > 0) {
+              collectLessons(sec.subsections)
+            }
+          }
+        }
+        collectLessons(courseDetails.sections)
+
+        // Prioritize uncompleted lessons, fallback to all if course is 100% completed
+        const uncompleted = allLessons.filter((l) => !l.completed)
+        const lessonsToSchedule = uncompleted.length > 0 ? uncompleted : allLessons
+
+        const rules = availabilityRepo.getAvailability()
+
+        const generated = generateSchedule({
+          courseId,
+          courseTitle: courseDetails.course.title,
+          planTitle,
+          lessons: lessonsToSchedule,
+          rules,
+          startDate,
+          targetDate,
+          maxSessionMinutes,
+          bufferPercentage,
+        })
+
+        const saved = scheduleRepo.saveSchedulePlan(
+          {
+            title: planTitle,
+            startDate: startDate ?? formatIsoDate(new Date()),
+            targetDate: targetDate ?? null,
+            status: 'ACTIVE',
+          },
+          generated.entries.map((e) => ({
+            courseId: e.courseId,
+            courseTitle: e.courseTitle,
+            lessonId: e.lessonId,
+            lessonTitle: e.lessonTitle,
+            taskId: e.taskId,
+            entryType: e.entryType,
+            scheduledStart: e.scheduledStart,
+            scheduledEnd: e.scheduledEnd,
+            estimatedMinutes: e.estimatedMinutes,
+            actualMinutes: e.actualMinutes,
+            status: e.status,
+          }))
+        )
+
+        return {
+          success: true,
+          data: {
+            plan: saved.plan,
+            entries: saved.entries,
+            feasibility: generated.feasibility,
+          },
+        }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to generate learning plan schedule')
+        return { success: false, error: { code: 'SCHEDULE_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: CLEAR_SCHEDULE
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.CLEAR_SCHEDULE,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      const parseResult = ClearScheduleSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid plan clear parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const cleared = scheduleRepo.clearPlan(parseResult.data.planId)
+        return { success: true, data: cleared }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to clear learning plan')
+        return { success: false, error: { code: 'SCHEDULE_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: GET_PLAN_STATUS
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.GET_PLAN_STATUS,
+    async (_event, input: unknown): Promise<ApiResponse<SchedulePlanStatus | null>> => {
+      const parseResult = GetPlanStatusSchema.safeParse(input ?? {})
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid plan status query parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const status = scheduleRepo.getPlanStatus(parseResult.data?.planId)
+        return { success: true, data: status }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to get learning plan status')
+        return { success: false, error: { code: 'SCHEDULE_ERROR', message } }
       }
     }
   )
