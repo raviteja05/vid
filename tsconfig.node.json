@@ -31,6 +31,8 @@
     "src/infrastructure/**/*",
     "tests/contracts/**/*",
     "tests/database/**/*",
-    "tests/repositories/**/*"
+    "tests/repositories/**/*",
+    "tests/filesystem/**/*",
+    "tests/services/**/*"
   ]
 }

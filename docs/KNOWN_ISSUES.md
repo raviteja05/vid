@@ -1,13 +1,13 @@
 # Personal Learning Hub - Known Issues & Phase Limitations
 
-## Phase 2 Status & Remaining Limitations
+## Phase 3 Status & Remaining Limitations
 
-1. **Course Indexing Engine (Scheduled for Phase 3)**:
-   - Selecting a folder through `window.api.app.selectDirectory()` is functional, but recursive scanning, fingerprinting, and database insertion will be implemented in Phase 3.
-2. **Settings Persistence**:
-   - **Resolved**: Application settings are now authoritatively persisted in SQLite (`application_settings` table) with defaults fallback.
-3. **Course & Lesson Progress Persistence**:
-   - **Resolved**: Repositories and IPC handlers for course listing, details, deletion, and lesson progress saving/fetching are now backed by SQLite.
+1. **Course Indexing Engine**:
+   - **Resolved**: Recursive scanning, file categorization (`VIDEO`, `DOCUMENT`, `CODE`, `OTHER`), lightweight 16KB fingerprinting, duplicate/overlapping root detection, and incremental rescan with progress preservation are fully implemented and tested.
+2. **Settings & Course Persistence**:
+   - **Resolved**: Authoritatively persisted in SQLite with WAL mode and foreign key cascades.
+3. **Course Library Navigation (Scheduled for Phase 4)**:
+   - While `CoursesView` lists courses with basic actions (rescan, delete, start learning), detailed curriculum section tree exploration and attachment viewing will be implemented in Phase 4.
 4. **Local Media Playback (Scheduled for Phase 5)**:
    - The video player in `PlayerView` currently displays a UI stage placeholder. Custom protocol streaming (`plh-media://`) with HTTP 206 Partial Content range seeking will be implemented in Phase 5.
 5. **Interactive Charts & Timetable (Scheduled for Phases 7, 8, 12)**:
@@ -17,5 +17,5 @@
 
 ## Technical Notes
 
-- `better-sqlite3` is rebuilt against Electron 33 (`NODE_MODULE_VERSION 130`). Any update to Electron version requires running `npx electron-rebuild -f -w better-sqlite3`.
-- Tests run using `cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run` to match Electron's native ABI.
+- Fingerprints use the first 16KB of each file + size + mtime. If a file is touched without byte modification, mtime will update and trigger a metadata refresh without losing lesson watch progress.
+- Overlapping course import paths (such as selecting a subfolder of an already imported course or an ancestor) are rejected with descriptive messages to prevent data inconsistency.

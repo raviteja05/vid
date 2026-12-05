@@ -6,7 +6,7 @@
 |---|---|---|
 | **Phase 1** | Architecture, repository initialization, Electron shell, tooling | **COMPLETED** |
 | **Phase 2** | SQLite schema, migrations, and Drizzle repositories | **COMPLETED** |
-| **Phase 3** | Folder import engine and recursive filesystem indexing | Pending |
+| **Phase 3** | Folder import engine and recursive filesystem indexing | **COMPLETED** |
 | **Phase 4** | Course library, section tree, and navigation views | Pending |
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | Pending |
 | **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | Pending |
@@ -50,14 +50,27 @@
 
 ---
 
-## Next Milestone: Phase 3
-- **Objective**: Folder import engine and recursive filesystem indexing.
+## Phase 3 Detail (Completed)
+- [x] Implemented canonicalization and directory validation in `src/main/filesystem/pathUtils.ts`.
+- [x] Implemented duplicate and overlapping root directory protection (`checkPathOverlap`).
+- [x] Implemented file categorizer (`src/main/filesystem/fileCategorizer.ts`) classifying files into `VIDEO`, `DOCUMENT`, `CODE`, and `OTHER`, and detecting native Chromium playability.
+- [x] Implemented lightweight fingerprinting in `src/main/filesystem/fingerprint.ts` (combining size, mtime, and first 16KB hash) with zero full-file loading into memory.
+- [x] Implemented pure TypeScript non-blocking MP4 duration extractor parsing `moov`/`mvhd` box headers.
+- [x] Built recursive directory scanner in `src/main/filesystem/scanner.ts` with natural numeric sorting and clean title formatting.
+- [x] Built transactional `CourseImportService` (`src/main/services/courseImportService.ts`) for atomic course creation and incremental rescanning.
+- [x] Implemented incremental rescan logic: preserves existing lesson progress, updates modified files, marks removed files as `MISSING`, and transfers progress for moved files matching existing fingerprints.
+- [x] Wired IPC channels `course:import` and `course:rescan` in `src/main/ipc/registerIpc.ts`.
+- [x] Enhanced React `CoursesView` with live course listing, status badges, rescan action, library deletion with confirmation, and empty state.
+- [x] Added 23 unit & integration tests across 5 new test suites (totaling 53 passing tests).
+
+---
+
+## Next Milestone: Phase 4
+- **Objective**: Course library, section tree, and navigation views.
 - **Scope**:
-  - Implement recursive folder walker with bounded concurrency in `src/main/filesystem/scanner.ts`.
-  - Canonicalize and validate imported root paths, preventing duplicate and overlapping roots.
-  - Implement lightweight fingerprinting (file size + first 16KB chunk + mtime).
-  - Categorize discovered files into VIDEO, DOCUMENT, CODE, and OTHER.
-  - Map nested directory hierarchy to `course_sections` and playable video files to `lessons`.
-  - Persist scanned course tree atomically to SQLite in a single transaction.
-  - Support incremental rescanning for added, modified, moved, and deleted files while strictly preserving progress.
-  - Add integration tests for edge cases: nested folders, duplicate imports, overlapping paths, empty folders, renamed files.
+  - Implement detailed course details view showing nested sections, lesson lists, and file attachments.
+  - Implement section expansion/collapse accordions with completion status indicators.
+  - Provide filter and search capabilities across courses and lessons.
+  - Wire navigation from course cards directly into course overview and curriculum view.
+  - Support launching external non-video files (.pdf, .docx, code) using `app:open-external` with user notification.
+  - Add integration tests for course hierarchy rendering and search filtering.

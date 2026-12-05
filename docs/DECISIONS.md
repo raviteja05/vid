@@ -67,3 +67,13 @@
 - **Context**: `better-sqlite3` is a native C++ module compiled against Node ABI versions. Electron 33 utilizes ABI 130, while system Node (v20) utilizes ABI 115. Running tests under system Node causes `ERR_DLOPEN_FAILED`.
 - **Decision**: Rebuild `better-sqlite3` for Electron 33 using `@electron/rebuild`. For automated Vitest testing, execute test runners under `cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run`.
 - **Consequences**: Seamless native module compilation and execution both in runtime Electron windows and headless Vitest test suites across Windows, macOS, and Linux without dual-compilation friction.
+
+---
+
+## ADR-009: Lightweight Fingerprinting and Non-Blocking MP4 Header Parsing
+- **Status**: Accepted
+- **Context**: Indexing large video course libraries (often tens or hundreds of gigabytes) cannot afford full-file cryptographic hashing (e.g., hashing a 5GB file takes several seconds and burns disk I/O). Furthermore, requiring external binaries like `ffprobe` creates installation and packaging friction.
+- **Decision**:
+  1. Compute lightweight file fingerprints by combining file size, modification timestamp, and a SHA-256 digest of only the first 16KB of the file.
+  2. Parse MP4 duration via a pure TypeScript parser reading the `moov`/`mvhd` box header without decoding media streams or loading entire files into memory.
+- **Consequences**: Extremely high indexing throughput (sub-millisecond fingerprinting per file), minimal RAM usage, zero external binary dependencies, and accurate progress matching across file renames and moves.

@@ -16,11 +16,13 @@ import {
   ProgressRepository,
   SettingsRepository,
 } from '../../infrastructure/repositories'
+import { CourseImportService } from '../services/courseImportService'
 
 export function registerIpcHandlers(db: AppDatabase): void {
   const courseRepo = new CourseRepository(db)
   const progressRepo = new ProgressRepository(db)
   const settingsRepo = new SettingsRepository(db)
+  const importService = new CourseImportService(db)
 
   // APP: GET_INFO
   ipcMain.handle(IPC_CHANNELS.APP.GET_INFO, async (): Promise<ApiResponse<SystemInfo>> => {
@@ -120,7 +122,7 @@ export function registerIpcHandlers(db: AppDatabase): void {
     }
   })
 
-  // COURSE: IMPORT (Phase 3 full indexing, contract validation in Phase 2)
+  // COURSE: IMPORT
   ipcMain.handle(IPC_CHANNELS.COURSE.IMPORT, async (_event, input: unknown): Promise<ApiResponse<Course>> => {
     const parseResult = ImportCourseSchema.safeParse(input)
     if (!parseResult.success) {
@@ -134,13 +136,13 @@ export function registerIpcHandlers(db: AppDatabase): void {
       }
     }
 
-    logger.info({ folderPath: parseResult.data.folderPath }, 'Course import requested')
-    return {
-      success: false,
-      error: {
-        code: 'NOT_IMPLEMENTED_YET',
-        message: 'Course indexing engine will be activated in Phase 3.',
-      },
+    try {
+      const course = await importService.importCourse(parseResult.data.folderPath)
+      return { success: true, data: course }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Course import failed')
+      return { success: false, error: { code: 'IMPORT_FAILED', message } }
     }
   })
 
@@ -181,9 +183,12 @@ export function registerIpcHandlers(db: AppDatabase): void {
         error: { code: 'VALIDATION_ERROR', message: 'Invalid rescan request' },
       }
     }
-    return {
-      success: false,
-      error: { code: 'NOT_IMPLEMENTED_YET', message: 'Rescan engine scheduled for Phase 3.' },
+    try {
+      const course = await importService.rescanCourse(parseResult.data.courseId)
+      return { success: true, data: course }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'RESCAN_FAILED', message } }
     }
   })
 
