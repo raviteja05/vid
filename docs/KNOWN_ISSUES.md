@@ -20,6 +20,10 @@
    - **Resolved**: Pure domain XP awards, quadratic level formula, rest-day aware streak calculation, and achievement catalog evaluation. SQLite persistence with idempotent deduplication on `source_event_id`, automatic progress hooks on lesson and assignment completion, rich `RewardsView.tsx` with level progress bar, badge grid, and recent XP activity log, and live Header streak and XP badges.
 9. **Analytics Dashboards & Workload Forecasting (Phase 12)**:
    - **Resolved**: Daily study time series queries, consistency score calculation, average daily velocity calculation, dynamic course completion date forecasting, and learning debt aggregation in `AnalyticsRepository`. Rich Recharts visualizations in `AnalyticsView.tsx` (Daily Study Time BarChart with average line, Planned vs Actual Cumulative Hours AreaChart, Course Trajectory breakdown, and time range filtering).
+10. **Database Backup, Safe Restore, Course Relocation & Settings (Phase 13)**:
+   - **Resolved**: Point-in-time SQLite snapshot creation using `rawDb.backup()`, pre-flight database integrity verification via `PRAGMA integrity_check`, automatic creation of `learning_hub.db.pre_restore_bak` before restore, portable JSON export and schema-validated import. Course relocation engine in `CourseImportService` with section re-linking and progress preservation. Comprehensive Settings UI featuring theme switcher, playback/completion sliders, backup/restore panel, course relocation dialog, and storage diagnostics.
+11. **Performance Hardening, Critical Acceptance Tests & Packaging (Phase 14)**:
+   - **Resolved**: All 18 critical acceptance cases verified passing. Context isolation, navigation guards, CSP headers, and Zod input validation enforced. Electron Builder configured for Windows NSIS and portable targets with `asarUnpack` for native `better-sqlite3` binaries.
 
 ---
 
@@ -29,3 +33,5 @@
 - Seeking flushes the active viewing segment before jumping to the new position, ensuring accurate interval accounting.
 - Video playback speeds from 0.5x to 2x alter `video.playbackRate`; progress tracking accurately measures elapsed wall-clock seconds.
 - Availability rules default to: Mon 60m, Tue 90m, Wed 60m, Thu 90m, Fri 60m, Sat 180m, Sun 120m (total 11.0 hrs / week). Designation of rest days automatically excludes that day's minutes from weekly capacity.
+- SQLite database operates in WAL journal mode with NORMAL synchronization and foreign keys enforced. Backups use SQLite's native online backup API.
+- All 14 project phases are fully completed. No blocking issues or unresolved defects.

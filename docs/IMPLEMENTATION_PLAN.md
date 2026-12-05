@@ -344,10 +344,78 @@
 
 ---
 
-## Next Milestone: Phase 13
-- **Objective**: Full System Hardening, End-to-End Workflow Verification, Performance Optimization, and Release Readiness.
-- **Scope**:
-  - Verification across edge cases (empty states, missing files, corrupted media, large course libraries).
-  - Production packaging and platform installer verification.
-  - Final documentation review and polish.
+## Phase 13: Database Backup, Safe Restore, Course Relocation & Settings
+- [x] Backup & Restore Service in `src/main/services/backupService.ts`:
+  - `createBackup(destinationFilePath?)`: Uses `better-sqlite3`'s `rawDb.backup(destPath)` to create an online, consistent point-in-time snapshot. Returns metadata (`backupPath`, `sizeBytes`, `createdAt`).
+  - `restoreBackup(backupFilePath)`:
+    - Pre-flight integrity verification: opens candidate file in temporary DB instance, runs `PRAGMA integrity_check;`. Rejects corrupt or invalid SQLite files before touching active DB.
+    - Checkpoints WAL and creates safety snapshot of active DB to `learning_hub.db.pre_restore_bak` before overwriting.
+    - Safely closes active connection, removes stale WAL/SHM files, replaces database file, re-opens, and runs `runMigrations` to guarantee schema compatibility.
+  - `exportJsonMetadata(destinationFilePath?)`: Exports courses metadata, sections, lessons, notes, bookmarks, learning plans, availability rules, and settings into portable JSON.
+  - `importJsonMetadata(jsonFilePath)`: Validates JSON against schema and safely imports/merges metadata with foreign key guards.
+  - `getStorageDiagnostics()`: Returns database file size in bytes, backup count, and userDataPath.
+- [x] Course Relocation Engine:
+  - Enhanced `importService.relocateCourse`:
+    - Verifies new root directory exists on disk.
+    - Validates against duplicate or overlapping course root paths.
+    - Scans new directory and matches files by relative path and fingerprint.
+    - Preserves existing progress, lesson IDs, watch intervals, and bookmarks.
+    - Re-links section hierarchy and updates `courses.root_path`.
+- [x] Schemas, Types, and IPC Contracts:
+  - Added `BackupInfo`, `RestoreResult`, `ExportData` to `src/shared/types/index.ts`.
+  - Added `CreateBackupSchema`, `RestoreBackupSchema`, `ExportJsonSchema`, `ImportJsonSchema`, `ExportDataSchema` to `src/shared/schemas/index.ts`.
+  - Added `IPC_CHANNELS.BACKUP` channels and `WindowApi.backup` contract to `src/shared/contracts/index.ts`.
+  - Implemented typed bridge methods in `src/preload/api.ts`.
+- [x] IPC Handlers in `src/main/ipc/registerIpc.ts`:
+  - Registered handlers for backup creation, restoration, JSON export/import, and native file dialogs.
+  - Connected `course:relocate` to full course relocation engine.
+  - Added active DB refresh listener to update repository connections upon restore.
+- [x] Enhanced Settings View in `src/renderer/src/features/settings/SettingsView.tsx`:
+  - General Preferences: Theme toggle (Dark / Light / System, applying `.dark` or `.light` class to `document.documentElement`), playback speed, completion threshold (50-100%), and daily study goal.
+  - Backup & Restore Panel: Create SQLite backup, restore from backup with confirmation modal and safety copy, export/import portable JSON with explanatory notice.
+  - Relocate Course Section: Course selector and folder relocation action.
+  - Storage Diagnostics: Live app metadata, user data folder launcher, and protocol security notice.
+- [x] Automated test suites:
+  - `tests/services/backupService.test.ts` (5 tests): verifies consistent snapshot creation, corrupt backup rejection, safe restoration with pre-restore safety copy, JSON export/import, and malformed schema rejection.
+  - `tests/services/courseRelocation.test.ts` (3 tests): verifies relocation with progress preservation, non-existent folder rejection, and overlapping path rejection.
+  - `tests/components/SettingsView.test.tsx` (4 tests): verifies theme toggling, preferences saving, backup triggering, and course relocation invocation.
+
+---
+
+## Phase 14: Performance Hardening, Critical Acceptance Tests & Packaging
+- [x] Comprehensive Acceptance Test Suite for the 18 Critical Cases (`tests/acceptance/criticalCases.test.ts`):
+  1. Case 1: Nested folder import preserving sections and file associations.
+  2. Case 2: Duplicate & overlapping root import rejection.
+  3. Case 3: Multiple courses independence and progress isolation.
+  4. Case 4: Empty/unreadable folders graceful handling without crash.
+  5. Case 5: Restart & resume video position persistence across connection restarts.
+  6. Case 6: Preserves progress and watch intervals on rescan and relocation.
+  7. Case 7: Renamed and deleted files handling (marking MISSING and tracking moves via fingerprint).
+  8. Case 8: Seek directly to end without earning completion (watch intervals guard).
+  9. Case 9: Missed and partially completed study sessions detection and learning debt tracking.
+  10. Case 10: Automatic rescheduling and infeasible deadline detection.
+  11. Case 11: Practice/assignment completion tracking and workload calculation.
+  12. Case 12: No duplicate XP after restart (idempotent `source_event_id` constraint).
+  13. Case 13: Database backup & restore consistency.
+  14. Case 14: Crash recovery (WAL mode resilience and transaction rollback).
+  15. Case 15: Local calendar dates and rest-day streak preservation.
+  16. Case 16: Large library scalability simulation (500 courses indexing benchmark with query latency < 200ms).
+  17. Case 17: Media path traversal security guard and Zod IPC schema validation.
+  18. Case 18: Unsupported video codec detection and external player fallback.
+- [x] Security & Performance Audit:
+  - Context isolation: true, nodeIntegration: false, sandbox: true verified across all windows.
+  - Navigation guards and CSP headers enforced.
+  - All privileged operations flow through typed, Zod-validated IPC contracts.
+  - Debounced progress writes and indexed SQLite queries.
+- [x] Electron Builder Packaging Configuration:
+  - Configured `appId: "com.personal.learninghub"`, `productName: "Personal Learning Hub"`, Windows NSIS / portable targets.
+  - Configured `asarUnpack: ["**/node_modules/better-sqlite3/**/*"]` for reliable native module loading.
+  - Added packaging scripts: `npm run package` and `npm run make`.
+- [x] Full validation: 221 passing tests across 43 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch (`npx electron . --test-launch`).
+
+---
+
+## Project Status: ALL 14 PHASES COMPLETED
+Personal Learning Hub is fully implemented, hardened, and verified ready for production release!
+
 

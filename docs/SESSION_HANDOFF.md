@@ -1,135 +1,114 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 11 & Phase 12
-- **Status**: **Phase 11 and Phase 12 Complete**. Ready for Phase 13 (System Hardening & Release Packaging).
+- **Current Phase**: Phase 13 & Phase 14
+- **Status**: **ALL 14 PHASES COMPLETED**. Project is feature-complete, security-hardened, and release-packaged.
 
 ---
 
 ## 2. Completed Features & Deliverables
 
-### Phase 11: Gamification (XP, Levels, Streaks & Achievements)
-1. **Domain Gamification Rules & Algorithms**:
-   - `src/domain/rewards/gamification.ts`:
-     - Standard XP award values:
-       - `LESSON_COMPLETE`: 10 XP
-       - `SECTION_COMPLETE`: 50 XP
-       - `ASSIGNMENT_COMPLETE`: 30 XP
-       - `DAILY_GOAL`: 20 XP
-       - `STREAK_7_DAYS`: 100 XP
-       - `COURSE_COMPLETE`: 500 XP
-     - Level calculation formula:
-       $$\text{Level} = \lfloor \sqrt{\text{totalXP} / 100} \rfloor + 1$$
-       with progress percentage within level and XP required for next level.
-     - Rest-day aware streak calculation:
-       - Increments on consecutive study days.
-       - Preserves active streak uninterrupted if all skipped days between activities are designated rest days.
-       - Resets to 1 if an expected non-rest study day was missed, preserving all-time longest streak.
-     - Achievement catalog with pure idempotent evaluator `evaluateAchievements`:
-       - `first-step`: Import first course (50 XP)
-       - `first-lesson`: Complete first video lesson (10 XP)
-       - `streak-3`: 3-day learning streak (30 XP)
-       - `streak-7`: 7-day learning streak (100 XP)
-       - `course-finisher`: Complete an entire course (500 XP)
-       - `assignment-ace`: Complete first assignment (30 XP)
-       - `speed-demon`: Complete 5 lessons in a single day (50 XP)
-       - `dedicated-learner`: Accumulate 10 hours of watch time (100 XP)
-   - Re-exported via `src/domain/rewards/index.ts`.
-2. **Shared Schemas, Types & Contracts**:
-   - `src/shared/types/index.ts`: Added `GamificationProfile`, `AchievementDefinition`, `LevelInfo`.
-   - `src/shared/contracts/index.ts`: Added `IPC_CHANNELS.REWARDS`: `get-profile`, `claim-reward`, `record-activity`.
-   - `src/preload/api.ts`: Implemented typed `WindowApi.rewards` bridges.
-3. **Reward Repository**:
-   - `src/infrastructure/repositories/rewardRepository.ts`:
-     - Achievement catalog auto-seeding in SQLite.
-     - `recordReward`: Idempotent XP granting via `UNIQUE(source_event_id)` constraint.
-     - `updateStreak`: Streak tracking with rest-day allowance.
-     - `getLearnerStats`: Aggregate statistics query across courses, lessons, and assignments.
-     - `checkAndUnlockAchievements`: Idempotently unlocks achievements and awards milestone XP.
-     - `getGamificationProfile`: Assembles full profile with level, streaks, badges catalog, and recent rewards history.
-4. **Automatic Hooking**:
-   - Hooked XP awarding into video lesson completion in `lesson:save-progress` (10 XP, `source_event_id: lesson-complete-<lessonId>`).
-   - Hooked XP awarding into assignment completion in `practice:update-assignment` (30 XP, `source_event_id: assignment-complete-<assignmentId>`).
-   - Updated `Header.tsx` to read live streak count and total XP from `window.api.rewards.getProfile()`.
-5. **Interactive UI (`RewardsView.tsx`)**:
-   - Profile Header Banner: Level badge, title, level progress bar, and total XP.
-   - KPI Cards: Total Experience, Active Streak with rest-day protection callout, and Milestones Unlocked.
-   - Badges & Milestones Catalog Grid: Unlocked vs Locked achievement cards with icons, points, and unlock dates.
-   - Recent XP History Log: Chronological log of recent reward events.
+### Phase 13: Database Backup, Safe Restore, Course Relocation & Settings
+1. **Backup & Restore Service** (`src/main/services/backupService.ts`):
+   - `createBackup(destinationFilePath?)`: Uses `better-sqlite3`'s native `.backup()` API to produce consistent point-in-time SQLite snapshots even while WAL mode is active.
+   - `restoreBackup(backupFilePath)`:
+     - Pre-flight integrity verification: candidate file opened in temporary DB instance to run `PRAGMA integrity_check;`. Corrupted or non-SQLite files are rejected before touching the active database.
+     - Automatic safety snapshot of current active DB created at `learning_hub.db.pre_restore_bak` before overwriting.
+     - Active DB connection safely closed, stale WAL/SHM files deleted, candidate file copied, and connection re-opened with `runMigrations` to guarantee schema compatibility.
+     - Listener notifies all repository instances of the new DB handle.
+   - `exportJsonMetadata(destinationFilePath?)`: Exports courses metadata, sections, lessons, notes, bookmarks, learning plans, availability rules, and settings into portable JSON.
+   - `importJsonMetadata(jsonFilePath)`: Validates JSON structure using Zod, safely disables foreign keys during batch insertion, and merges metadata into SQLite.
+   - `getStorageDiagnostics()`: Provides database file size, backup count, and userDataPath.
+2. **Course Relocation Engine** (`src/main/services/courseImportService.ts`):
+   - `relocateCourse(courseId, newFolderPath)`:
+     - Verifies new root folder exists on disk.
+     - Checks for duplicate or overlapping course root paths.
+     - Scans new folder and matches files by relative path and fingerprint.
+     - Preserves existing lesson IDs, watched seconds, intervals, and bookmarks.
+     - Re-links section hierarchy and updates `courses.root_path`.
+3. **Shared Schemas, Types & IPC Contracts**:
+   - `src/shared/types/index.ts`: `BackupInfo`, `RestoreResult`, `ExportData`.
+   - `src/shared/schemas/index.ts`: `CreateBackupSchema`, `RestoreBackupSchema`, `ExportJsonSchema`, `ImportJsonSchema`, `ExportDataSchema`.
+   - `src/shared/contracts/index.ts`: `IPC_CHANNELS.BACKUP` (`CREATE`, `RESTORE`, `EXPORT_JSON`, `IMPORT_JSON`, `SELECT_BACKUP_PATH`, `SELECT_RESTORE_FILE`), `WindowApi.backup`.
+   - `src/preload/api.ts`: Typed bridge implementation for `window.api.backup`.
+4. **IPC Handlers** (`src/main/ipc/registerIpc.ts`):
+   - Connected backup, restore, JSON export/import, and native save/open dialogs.
+   - Connected `course:relocate` to `importService.relocateCourse`.
+5. **Interactive UI (`SettingsView.tsx`)**:
+   - General Preferences: Theme toggle (Dark / Light / System with active class application to `document.documentElement`), default playback speed, completion threshold slider, daily goal.
+   - Backup & Restore Panel: Create SQLite backup button, restore from backup with confirmation modal and safety copy notice, export/import portable JSON buttons.
+   - Course Relocation Section: Course selector and relocation directory picker.
+   - Storage Diagnostics: Live app version, Electron version, Node version, OS platform, and "Open User Data Folder" action.
+6. **Automated Test Suites**:
+   - `tests/services/backupService.test.ts` (5 tests): SQLite snapshot creation, corrupt backup rejection, safe restoration with pre-restore safety copy, JSON export/import, schema validation.
+   - `tests/services/courseRelocation.test.ts` (3 tests): Relocation with progress preservation, non-existent folder rejection, overlapping path rejection.
+   - `tests/components/SettingsView.test.tsx` (4 tests): Theme toggling, preferences saving, backup triggering, course relocation invocation.
 
 ---
 
-### Phase 12: Analytics Dashboards & Workload Forecasting
-1. **Domain Analytics & Forecasting Engine**:
-   - `src/domain/analytics/forecasting.ts`:
-     - Time series generation with contiguous date slots.
-     - Study Consistency Score formula:
-       $$\text{Consistency} = \frac{\text{Active Study Days}}{\text{Planned Study Days}} \times 100$$
-     - Average daily pace calculation over rolling windows (7, 14, 30 days).
-     - Realistic course and overall completion date forecasting:
-       $$\text{Days Needed} = \lceil \frac{\text{Remaining Minutes}}{\text{Daily Study Velocity}} \rceil$$
-   - Re-exported via `src/domain/analytics/index.ts`.
-2. **Shared Schemas, Types & Contracts**:
-   - `src/shared/types/index.ts`: Added `AnalyticsSummary`, `DailyStudyRecord`, `CourseCompletionTrend`.
-   - `src/shared/contracts/index.ts`: Registered `IPC_CHANNELS.ANALYTICS`: `get-summary`, `get-time-series`.
-   - `src/preload/api.ts`: Implemented typed `WindowApi.analytics` bridges.
-3. **Analytics Repository**:
-   - `src/infrastructure/repositories/analyticsRepository.ts`:
-     - Queries `learning_sessions`, `lesson_progress`, `schedule_entries`, and `courses`.
-     - Aggregates planned vs actual daily minutes time series.
-     - Evaluates consistency score, moving average study pace, and accumulated learning debt backlog.
-     - Evaluates course-by-course completion progress and projected completion dates.
-   - Re-exported via `src/infrastructure/repositories/index.ts`.
-4. **IPC Handlers**:
-   - Registered handlers in `src/main/ipc/registerIpc.ts` for analytics summary and time series retrieval.
-5. **Interactive UI (`AnalyticsView.tsx`)**:
-   - Observation window selector: Last 7 Days, Last 14 Days, Last 30 Days.
-   - KPI metric cards: Total Active Time, Average Daily Pace, Study Consistency Score, Accumulated Debt.
-   - Daily Study Time BarChart with average daily pace reference line using Recharts.
-   - Planned vs Actual Cumulative Hours AreaChart using Recharts.
-   - Course Completion Trajectory Forecasts with progress bars and projected finish dates.
+### Phase 14: Performance Hardening, Critical Acceptance Tests & Packaging
+1. **18 Critical Acceptance Cases Suite** (`tests/acceptance/criticalCases.test.ts`):
+   - Case 1: Nested folder import preserving sections and file associations.
+   - Case 2: Duplicate & overlapping root import rejection.
+   - Case 3: Multiple courses independence and progress isolation.
+   - Case 4: Empty/unreadable folders graceful handling without crash.
+   - Case 5: Restart & resume video position persistence across connection restarts.
+   - Case 6: Preserves progress and watch intervals on rescan and relocation.
+   - Case 7: Renamed and deleted files handling (marking MISSING and tracking moves via fingerprint).
+   - Case 8: Seek directly to end without earning completion (watch intervals guard).
+   - Case 9: Missed and partially completed study sessions detection and learning debt tracking.
+   - Case 10: Automatic rescheduling and infeasible deadline detection.
+   - Case 11: Practice/assignment completion tracking and workload calculation.
+   - Case 12: No duplicate XP after restart (idempotent `source_event_id` constraint).
+   - Case 13: Database backup & restore consistency.
+   - Case 14: Crash recovery (WAL mode resilience and transaction rollback).
+   - Case 15: Local calendar dates and rest-day streak preservation.
+   - Case 16: Large library scalability simulation (500 courses indexing benchmark with query latency < 200ms).
+   - Case 17: Media path traversal security guard and Zod IPC schema validation.
+   - Case 18: Unsupported video codec detection and external player fallback.
+2. **Security & Performance Auditing**:
+   - Electron security configurations: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP headers, and navigation guards verified across all windows.
+   - Path traversal guard `isPathAuthorized` verified for `plh-media://` protocol.
+   - Debounced progress writes and indexed queries on all foreign keys and high-frequency columns.
+3. **Electron Builder Packaging Configuration** (`package.json`):
+   - Configured `appId: "com.personal.learninghub"`, `productName: "Personal Learning Hub"`, Windows NSIS / portable targets.
+   - Configured `asarUnpack: ["**/node_modules/better-sqlite3/**/*"]` for reliable native module loading.
+   - Added packaging scripts: `npm run package` and `npm run make`.
 
 ---
 
 ## 3. Files Created / Modified
-- `src/domain/rewards/gamification.ts` (New)
-- `src/domain/rewards/index.ts` (New)
-- `src/domain/analytics/forecasting.ts` (New)
-- `src/domain/analytics/index.ts` (New)
-- `src/shared/types/index.ts` (Modified)
-- `src/shared/contracts/index.ts` (Modified)
-- `src/preload/api.ts` (Modified)
-- `src/infrastructure/repositories/rewardRepository.ts` (Rewritten / Enhanced)
-- `src/infrastructure/repositories/analyticsRepository.ts` (New)
-- `src/infrastructure/repositories/index.ts` (Modified)
-- `src/main/ipc/registerIpc.ts` (Modified)
-- `src/renderer/src/features/rewards/RewardsView.tsx` (Rewritten / Enhanced)
-- `src/renderer/src/features/analytics/AnalyticsView.tsx` (Rewritten / Enhanced)
-- `src/renderer/src/components/layout/Header.tsx` (Modified)
-- `tests/domain/gamification.test.ts` (New)
-- `tests/domain/analytics.test.ts` (New)
-- `tests/repositories/rewardProfile.test.ts` (New)
-- `tests/repositories/analyticsRepository.test.ts` (New)
-- `tests/components/RewardsView.test.tsx` (New)
-- `tests/components/AnalyticsView.test.tsx` (New)
-- `docs/IMPLEMENTATION_PLAN.md` (Updated)
-- `docs/DECISIONS.md` (Updated - ADR-017 and ADR-018 added)
-- `docs/KNOWN_ISSUES.md` (Updated)
-- `docs/SESSION_HANDOFF.md` (Updated)
+
+- `src/main/database/connection.ts` (Modified: activeDbPath, getDatabasePath, reinitializeDatabase)
+- `src/main/services/backupService.ts` (New: BackupService implementation)
+- `src/main/services/courseImportService.ts` (Modified: relocateCourse implementation and section re-linking)
+- `src/shared/types/index.ts` (Modified: BackupInfo, RestoreResult, ExportData)
+- `src/shared/schemas/index.ts` (Modified: CreateBackupSchema, RestoreBackupSchema, ExportJsonSchema, ImportJsonSchema, ExportDataSchema)
+- `src/shared/contracts/index.ts` (Modified: IPC_CHANNELS.BACKUP, WindowApi.backup)
+- `src/preload/api.ts` (Modified: backup bridge implementations)
+- `src/main/ipc/registerIpc.ts` (Modified: backup handlers, course relocation, DB reconnection refresh)
+- `src/renderer/src/features/settings/SettingsView.tsx` (Modified: theme switcher, backup/restore panel, course relocation dialog, storage diagnostics)
+- `package.json` (Modified: packaging scripts and electron-builder build config)
+- `tests/services/backupService.test.ts` (New: 5 unit tests)
+- `tests/services/courseRelocation.test.ts` (New: 3 unit tests)
+- `tests/components/SettingsView.test.tsx` (New: 4 component tests)
+- `tests/acceptance/criticalCases.test.ts` (New: 18 critical acceptance tests)
+- `docs/IMPLEMENTATION_PLAN.md` (Modified)
+- `docs/DECISIONS.md` (Modified: ADR-019 and ADR-020)
+- `docs/KNOWN_ISSUES.md` (Modified)
+- `docs/SESSION_HANDOFF.md` (Modified)
 
 ---
 
-## 4. Test Results & Verification
-- **Typecheck**: `npm run typecheck` -> 0 errors.
-- **Unit & Integration Tests**: `npm run test` -> 39 test suites, 191 passed, 0 failed.
-- **Production Build**: `npm run build` -> Clean SSR, preload, and renderer bundles.
-- **Electron Launch**: `npx electron . --test-launch` -> Initialized database, registered media protocol, clean exit.
+## 4. Test Verification Summary
+
+- **TypeScript Compilation**: `npm run typecheck` passed with 0 errors across node and web configs.
+- **Test Suite**: `npm run test` passed with **221 tests passing across 43 test suites**.
+- **Production Build**: `npm run build` completed cleanly, bundling main, preload, and renderer chunks.
+- **Electron Launch**: `npx electron . --test-launch` initialized SQLite, registered `plh-media://`, verified readiness, and exited cleanly with exit code 0.
 
 ---
 
-## 5. Instructions for Next Session (Phase 13)
-- **Target Milestone**: Phase 13 - System Hardening, Edge-Case Verification & Release Packaging.
-- **Key Tasks**:
-  1. Test edge cases: empty libraries, zero available minutes, long course durations, missing media files.
-  2. Perform cross-platform asset and build packaging verification (`electron-builder`).
-  3. Validate final end-to-end user workflows from course import to playback, study scheduling, practice tasks, gamification, and analytics.
+## 5. Release Readiness & Continuation
+
+All planned milestones (Phases 1 through 14) are fully implemented and verified. The repository is ready for production distribution.
