@@ -16,7 +16,7 @@
     "make": "electron-vite build && electron-builder"
   },
   "dependencies": {
-    "better-sqlite3": "^11.5.0",
+    "better-sqlite3": "^13.2.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.36.0",
     "lucide-react": "^0.460.0",
@@ -29,7 +29,7 @@
     "zustand": "^4.5.5"
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.7.0",
+    "@electron/rebuild": "^4.2.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.0.1",
     "@types/better-sqlite3": "^7.6.12",
@@ -40,8 +40,8 @@
     "autoprefixer": "^10.4.20",
     "cross-env": "^10.1.0",
     "drizzle-kit": "^0.28.0",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.1.0",
     "jsdom": "^25.0.1",
     "pino-pretty": "^11.3.0",

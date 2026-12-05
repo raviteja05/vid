@@ -33,6 +33,8 @@ describe('RescheduleDialog Component', () => {
     learningDebtHours: 1.0,
     missedSessionsCount: 1,
     reallocatedSessionsCount: 3,
+    projectedCompletionDate: '2026-12-12',
+    deadlineMet: false,
     originalTargetDate: '2026-12-10',
     newTargetDate: '2026-12-12',
     updatedEntries: [],
@@ -78,7 +80,9 @@ describe('RescheduleDialog Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Recovered 60 mins of missed study/)).toBeInTheDocument()
-      expect(screen.getByText('2026-12-12')).toBeInTheDocument()
+      expect(screen.getAllByText('2026-12-12')).toHaveLength(2)
+      expect(screen.getByText('Projected Finish:')).toBeInTheDocument()
+      expect(screen.getByText('Deadline will be missed')).toBeInTheDocument()
     })
   })
 
@@ -94,7 +98,7 @@ describe('RescheduleDialog Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Apply Reschedule')).toBeInTheDocument()
-      expect(screen.getByText('2026-12-12')).toBeInTheDocument()
+      expect(screen.getAllByText('2026-12-12')).toHaveLength(2)
     })
 
     const extendRadio = screen.getByLabelText(/Extend Target Deadline/)
@@ -115,6 +119,7 @@ describe('RescheduleDialog Component', () => {
         })
       )
       expect(mockOnRescheduleApplied).toHaveBeenCalled()
+      expect(mockOnRescheduleApplied).toHaveBeenCalledWith(mockPreview)
       expect(mockOnClose).toHaveBeenCalled()
     })
   })

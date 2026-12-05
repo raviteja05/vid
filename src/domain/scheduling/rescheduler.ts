@@ -25,13 +25,15 @@ export interface RescheduleInput {
   existingEntries: ScheduleEntry[]
   strategy: RescheduleStrategy
   referenceDate?: string // YYYY-MM-DD, defaults to today
+  referenceTime?: string // HH:mm, defaults to the current local time
   additionalDailyMinutes?: number // For INCREASE_CAPACITY
   dailyStartTime?: string // HH:mm, default '09:00'
   maxSessionMinutes?: number
 }
 
 export interface UnfinishedLessonWork {
-  lessonId: string
+  lessonId?: string | null
+  taskId?: string | null
   lessonTitle: string
   courseId: string
   courseTitle?: string
@@ -41,15 +43,13 @@ export interface UnfinishedLessonWork {
 
 /**
  * Pure TypeScript Rescheduling Engine.
- * 1. Preserves completed historical sessions prior to referenceDate.
- * 2. Identifies past missed/partial sessions (planned date < referenceDate and status !== 'COMPLETED').
+ * 1. Preserves completed sessions.
+ * 2. Reallocates missed and pending work for the selected plan, in chronological order.
  * 3. Calculates learning debt (total uncompleted past minutes).
  * 4. Applies strategy:
- *    - AUTO_REALLOCATE: Places missed work into future active study days starting today,
- *      respecting daily available limits.
- *    - EXTEND_DEADLINE: Reallocates into standard capacity and extends targetDate outwards to accommodate.
- *    - INCREASE_CAPACITY: Calculates required extra daily minutes to preserve targetDate,
- *      or applies provided additionalDailyMinutes.
+ *    - AUTO_REALLOCATE: Uses standard capacity and preserves targetDate.
+ *    - EXTEND_DEADLINE: Uses standard capacity and extends targetDate when needed.
+ *    - INCREASE_CAPACITY: Uses the selected extra capacity and preserves targetDate.
  */
 export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
   const {
@@ -61,12 +61,33 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
     existingEntries,
     strategy,
     referenceDate,
+    referenceTime,
     additionalDailyMinutes = 0,
     dailyStartTime = '09:00',
     maxSessionMinutes,
   } = input
 
   const todayStr = referenceDate ?? formatIsoDate(new Date())
+  const planEntries = existingEntries
+    .filter((entry) => entry.planId === planId)
+    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
+  const [startHourStr, startMinStr] = dailyStartTime.split(':')
+  const startHour = parseInt(startHourStr, 10)
+  const startMinute = parseInt(startMinStr, 10)
+  const defaultDailyStartMinutes =
+    (Number.isFinite(startHour) ? startHour : 9) * 60 +
+    (Number.isFinite(startMinute) ? startMinute : 0)
+  const now = new Date()
+  const nowTime = referenceTime ?? (
+    referenceDate
+      ? dailyStartTime
+      : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  )
+  const [nowHour, nowMinute] = nowTime.split(':').map((part) => parseInt(part, 10))
+  const notBeforeMinutes = Math.max(
+    defaultDailyStartMinutes,
+    Math.ceil(((nowHour || 0) * 60 + (nowMinute || 0)) / 15) * 15
+  )
 
   // Separate completed history and pending/missed entries
   const preservedEntries: ScheduleEntry[] = []
@@ -75,25 +96,18 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
 
   let learningDebtMinutes = 0
 
-  for (const entry of existingEntries) {
+  for (const entry of planEntries) {
     const entryDateStr = entry.scheduledStart.slice(0, 10)
     const isCompleted = entry.status === 'COMPLETED'
 
-    if (entryDateStr < todayStr) {
-      if (isCompleted) {
-        preservedEntries.push(entry)
-      } else {
-        pastMissedEntries.push(entry)
-        const uncompleted = Math.max(0, entry.estimatedMinutes - (entry.actualMinutes ?? 0))
-        learningDebtMinutes += uncompleted
-      }
+    if (isCompleted) {
+      preservedEntries.push(entry)
+    } else if (entryDateStr < todayStr || entry.status === 'MISSED') {
+      pastMissedEntries.push(entry)
+      const uncompleted = Math.max(0, entry.estimatedMinutes - (entry.actualMinutes ?? 0))
+      learningDebtMinutes += uncompleted
     } else {
-      // Today or future
-      if (isCompleted) {
-        preservedEntries.push(entry)
-      } else {
-        futureEntries.push(entry)
-      }
+      futureEntries.push(entry)
     }
   }
 
@@ -106,38 +120,17 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
     ruleMap.set(r.dayOfWeek, { ...r })
   }
 
-  // If strategy is INCREASE_CAPACITY, boost availableMinutes for study days
   let effectiveExtraDailyMinutes = additionalDailyMinutes
-  if (strategy === 'INCREASE_CAPACITY' && effectiveExtraDailyMinutes === 0 && targetDate) {
-    // Calculate how many active study days exist between today and targetDate
-    let studyDaysCount = 0
-    let checkDate = parseIsoDate(todayStr)
-    const targetObj = parseIsoDate(targetDate)
 
-    while (checkDate <= targetObj) {
-      const r = ruleMap.get(checkDate.getDay())
-      if (r && isStudyDay(r)) {
-        studyDaysCount++
-      }
-      checkDate = addDays(checkDate, 1)
-    }
-
-    if (studyDaysCount > 0) {
-      effectiveExtraDailyMinutes = Math.ceil(learningDebtMinutes / studyDaysCount)
-    } else {
-      effectiveExtraDailyMinutes = 30
-    }
-  }
-
-  // Work queue to allocate starting from today:
-  // Combine unfinished missed entries + future uncompleted entries (ordered)
+  // Reallocate unfinished missed work first, followed by pending future work.
   const workQueue: UnfinishedLessonWork[] = []
 
   for (const entry of pastMissedEntries) {
     const uncompleted = Math.max(0, entry.estimatedMinutes - (entry.actualMinutes ?? 0))
     if (uncompleted > 0) {
       workQueue.push({
-        lessonId: entry.lessonId ?? '',
+        lessonId: entry.lessonId,
+        taskId: entry.taskId,
         lessonTitle: entry.lessonTitle ?? 'Lesson',
         courseId: entry.courseId || courseId,
         courseTitle: entry.courseTitle || courseTitle,
@@ -148,31 +141,111 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
   }
 
   for (const entry of futureEntries) {
+    const remainingMinutes = Math.max(
+      0,
+      entry.estimatedMinutes - (entry.actualMinutes ?? 0)
+    )
+    if (remainingMinutes === 0) continue
+
     workQueue.push({
-      lessonId: entry.lessonId ?? '',
+      lessonId: entry.lessonId,
+      taskId: entry.taskId,
       lessonTitle: entry.lessonTitle ?? 'Lesson',
       courseId: entry.courseId || courseId,
       courseTitle: entry.courseTitle || courseTitle,
       entryType: entry.entryType,
-      remainingMinutes: entry.estimatedMinutes,
+      remainingMinutes,
     })
   }
 
-  // Allocate starting from today
-  const [startHourStr, startMinStr] = dailyStartTime.split(':')
-  const defaultDailyStartMinutes =
-    (parseInt(startHourStr, 10) || 9) * 60 + (parseInt(startMinStr, 10) || 0)
+  const preservedMinutesByDate = new Map<string, number>()
+  const latestPreservedEndByDate = new Map<string, number>()
+  for (const entry of preservedEntries) {
+    const dateStr = entry.scheduledStart.slice(0, 10)
+    const usedMinutes = entry.actualMinutes > 0 ? entry.actualMinutes : entry.estimatedMinutes
+    preservedMinutesByDate.set(
+      dateStr,
+      (preservedMinutesByDate.get(dateStr) ?? 0) + usedMinutes
+    )
+    const endTime = entry.scheduledEnd.slice(11, 16).split(':').map(Number)
+    const endMinutes =
+      entry.scheduledEnd.slice(0, 10) === dateStr
+        ? (endTime[0] ?? 0) * 60 + (endTime[1] ?? 0)
+        : 24 * 60
+    latestPreservedEndByDate.set(
+      dateStr,
+      Math.max(latestPreservedEndByDate.get(dateStr) ?? 0, endMinutes)
+    )
+  }
+
+  let requiredExtraDailyMinutes: number | undefined
+  if (strategy === 'INCREASE_CAPACITY' && targetDate) {
+    let studyDaysCount = 0
+    let availableMinutes = 0
+    let checkDate = parseIsoDate(todayStr)
+    const target = parseIsoDate(targetDate)
+
+    while (checkDate <= target) {
+      const dateStr = formatIsoDate(checkDate)
+      const dayRule = ruleMap.get(checkDate.getDay())
+      if (dayRule && isStudyDay(dayRule)) {
+        const earliestStart =
+          dateStr === todayStr ? notBeforeMinutes : defaultDailyStartMinutes
+        const pointer = Math.max(
+          earliestStart,
+          latestPreservedEndByDate.get(dateStr) ?? 0
+        )
+        const timeRoom = Math.max(0, 24 * 60 - pointer)
+        if (timeRoom > 0) {
+          studyDaysCount++
+          const usedMinutes = preservedMinutesByDate.get(dateStr) ?? 0
+          availableMinutes += Math.min(
+            Math.max(0, dayRule.availableMinutes - usedMinutes),
+            timeRoom
+          )
+        }
+      }
+      checkDate = addDays(checkDate, 1)
+    }
+
+    if (studyDaysCount > 0) {
+      const remainingMinutes = workQueue.reduce((total, item) => total + item.remainingMinutes, 0)
+      requiredExtraDailyMinutes = Math.ceil(
+        Math.max(0, remainingMinutes - availableMinutes) / studyDaysCount
+      )
+      if (effectiveExtraDailyMinutes === 0) {
+        effectiveExtraDailyMinutes = requiredExtraDailyMinutes
+      }
+    }
+  }
+
+  const getDayAllocation = (date: Date, earliestStartMinutes: number) => {
+    const dateStr = formatIsoDate(date)
+    const dayRule = ruleMap.get(date.getDay())
+    const baseCapacity = dayRule && isStudyDay(dayRule) ? dayRule.availableMinutes : 0
+    const increasedCapacity =
+      strategy === 'INCREASE_CAPACITY' ? effectiveExtraDailyMinutes : 0
+    const usedMinutes = preservedMinutesByDate.get(dateStr) ?? 0
+    const pointer = Math.max(
+      defaultDailyStartMinutes,
+      earliestStartMinutes,
+      latestPreservedEndByDate.get(dateStr) ?? 0
+    )
+
+    return {
+      pointer,
+      remaining: Math.min(
+        Math.max(0, baseCapacity + increasedCapacity - usedMinutes),
+        Math.max(0, 24 * 60 - pointer)
+      ),
+    }
+  }
 
   let currentDate = parseIsoDate(todayStr)
-  let currentDayRule = ruleMap.get(currentDate.getDay())
-  let baseCapacity =
-    currentDayRule && isStudyDay(currentDayRule) ? currentDayRule.availableMinutes : 0
-  let currentDayRemaining =
-    baseCapacity > 0 && strategy === 'INCREASE_CAPACITY'
-      ? baseCapacity + effectiveExtraDailyMinutes
-      : baseCapacity
-
-  let currentDayTimePointer = defaultDailyStartMinutes
+  let { remaining: currentDayRemaining, pointer: currentDayTimePointer } = getDayAllocation(
+    currentDate,
+    notBeforeMinutes
+  )
   let safetyCounter = 0
   const maxSafetyDays = 3650
 
@@ -182,14 +255,9 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
   while (queueIndex < workQueue.length && safetyCounter < maxSafetyDays) {
     if (currentDayRemaining <= 0) {
       currentDate = addDays(currentDate, 1)
-      currentDayRule = ruleMap.get(currentDate.getDay())
-      baseCapacity =
-        currentDayRule && isStudyDay(currentDayRule) ? currentDayRule.availableMinutes : 0
-      currentDayRemaining =
-        baseCapacity > 0 && strategy === 'INCREASE_CAPACITY'
-          ? baseCapacity + effectiveExtraDailyMinutes
-          : baseCapacity
-      currentDayTimePointer = defaultDailyStartMinutes
+      const allocation = getDayAllocation(currentDate, defaultDailyStartMinutes)
+      currentDayRemaining = allocation.remaining
+      currentDayTimePointer = allocation.pointer
       safetyCounter++
       continue
     }
@@ -211,9 +279,9 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
       planId,
       courseId: item.courseId,
       courseTitle: item.courseTitle,
-      lessonId: item.lessonId,
+      lessonId: item.lessonId ?? null,
       lessonTitle: item.lessonTitle,
-      taskId: null,
+      taskId: item.taskId ?? null,
       entryType: item.entryType,
       scheduledStart,
       scheduledEnd,
@@ -231,31 +299,37 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
     }
   }
 
+  if (queueIndex < workQueue.length) {
+    throw new Error('Unable to allocate all remaining work within the scheduling horizon.')
+  }
+
   // Sort updated entries: preserved completed history + freshly scheduled entries
   const allUpdatedEntries = [...preservedEntries, ...reallocatedEntries].sort((a, b) =>
     a.scheduledStart.localeCompare(b.scheduledStart)
   )
 
   // Determine projected last date
-  const lastSessionDateStr =
+  const projectedCompletionDate =
     reallocatedEntries.length > 0
       ? reallocatedEntries[reallocatedEntries.length - 1].scheduledStart.slice(0, 10)
-      : targetDate ?? todayStr
+      : todayStr
+  const deadlineMet = !targetDate || projectedCompletionDate <= targetDate
 
   let newTargetDate = targetDate
   if (strategy === 'EXTEND_DEADLINE') {
-    newTargetDate = lastSessionDateStr
-  } else if (strategy === 'AUTO_REALLOCATE' && targetDate && lastSessionDateStr > targetDate) {
-    newTargetDate = lastSessionDateStr
+    newTargetDate =
+      targetDate && targetDate > projectedCompletionDate ? targetDate : projectedCompletionDate
   }
 
   let explanation = ''
   if (strategy === 'AUTO_REALLOCATE') {
-    explanation = `Recovered ${learningDebtMinutes} mins of missed study across future study days starting from today without exceeding daily limits.`
+    explanation = `Reallocated remaining work across future study days at your configured daily capacity. Projected finish: ${projectedCompletionDate}; the target date is unchanged.`
   } else if (strategy === 'EXTEND_DEADLINE') {
-    explanation = `Extended completion deadline to ${newTargetDate} to fit ${learningDebtMinutes} mins of missed study without increasing daily load.`
+    explanation = `Reallocated remaining work at your configured daily capacity. Deadline adjusted to ${newTargetDate}.`
   } else if (strategy === 'INCREASE_CAPACITY') {
-    explanation = `Maintained deadline by adding ${effectiveExtraDailyMinutes} mins of study per day to clear learning debt.`
+    explanation = deadlineMet
+      ? `Added ${effectiveExtraDailyMinutes} mins per active study day. Projected finish: ${projectedCompletionDate}; target deadline met.`
+      : `Added ${effectiveExtraDailyMinutes} mins per active study day. Projected finish: ${projectedCompletionDate}, which is after the target deadline.`
   }
 
   return {
@@ -265,9 +339,16 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
     learningDebtHours,
     missedSessionsCount,
     reallocatedSessionsCount: reallocatedEntries.length,
+    projectedCompletionDate,
+    deadlineMet,
+    appliedExtraDailyMinutes:
+      strategy === 'INCREASE_CAPACITY' ? effectiveExtraDailyMinutes : undefined,
     originalTargetDate: targetDate,
     newTargetDate,
-    requiredExtraDailyMinutes: effectiveExtraDailyMinutes > 0 ? effectiveExtraDailyMinutes : undefined,
+    requiredExtraDailyMinutes:
+      requiredExtraDailyMinutes && requiredExtraDailyMinutes > 0
+        ? requiredExtraDailyMinutes
+        : undefined,
     updatedEntries: allUpdatedEntries,
     explanation,
   }

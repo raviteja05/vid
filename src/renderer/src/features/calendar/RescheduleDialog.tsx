@@ -16,7 +16,7 @@ interface RescheduleDialogProps {
   isOpen: boolean
   onClose: () => void
   planStatus: SchedulePlanStatus
-  onRescheduleApplied: () => void
+  onRescheduleApplied: (preview: ReschedulePreview) => void | Promise<void>
 }
 
 export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
@@ -73,9 +73,11 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
         newTargetDate: preview?.newTargetDate,
       })
 
-      if (res.success) {
-        onRescheduleApplied()
+      if (res.success && res.data) {
+        await onRescheduleApplied(res.data)
         onClose()
+      } else if (res.success) {
+        setError('Reschedule completed without returning the updated schedule.')
       } else {
         setError(res.error?.message || 'Failed to apply reschedule')
       }
@@ -148,7 +150,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               <div className="space-y-0.5">
                 <span className="text-xs font-bold block">Auto Reallocate without Overload</span>
                 <span className="text-[11px] text-slate-400 block">
-                  Pushes missed sessions into future study slots starting today, respecting your daily capacity.
+                  Replans pending sessions from the current time without exceeding daily capacity. Keeps the target date and warns if the schedule will miss it.
                 </span>
               </div>
             </label>
@@ -172,7 +174,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               <div className="space-y-0.5">
                 <span className="text-xs font-bold block">Extend Target Deadline</span>
                 <span className="text-[11px] text-slate-400 block">
-                  Preserves current daily study hours by shifting the target completion date outwards.
+                  Replans pending sessions at your usual daily capacity and extends the target date only if needed.
                 </span>
               </div>
             </label>
@@ -196,7 +198,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               <div className="space-y-0.5 w-full">
                 <span className="text-xs font-bold block">Increase Daily Study Capacity</span>
                 <span className="text-[11px] text-slate-400 block">
-                  Maintain target deadline by temporarily dedicating extra study minutes each active day.
+                  Adds the selected minutes to each active study day. Keeps the target date and reports if that extra capacity is insufficient.
                 </span>
                 {strategy === 'INCREASE_CAPACITY' && (
                   <div className="pt-2 flex items-center gap-2">
@@ -237,12 +239,30 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
                 </span>
                 {preview.newTargetDate && (
                   <span>
-                    New Deadline: <strong className="text-purple-300">{preview.newTargetDate}</strong>
+                    Target Deadline: <strong className="text-purple-300">{preview.newTargetDate}</strong>
                   </span>
                 )}
-                {preview.requiredExtraDailyMinutes && (
+                <span>
+                  Projected Finish:{' '}
+                  <strong className="text-white">{preview.projectedCompletionDate}</strong>
+                </span>
+                <span className={preview.deadlineMet ? 'text-emerald-400' : 'text-amber-300'}>
+                  {preview.deadlineMet ? 'Deadline met' : 'Deadline will be missed'}
+                </span>
+                {preview.appliedExtraDailyMinutes !== undefined && (
                   <span>
-                    Required Extra Pace: <strong className="text-amber-300">+{preview.requiredExtraDailyMinutes}m/day</strong>
+                    Selected Extra Pace:{' '}
+                    <strong className="text-amber-300">
+                      +{preview.appliedExtraDailyMinutes}m/day
+                    </strong>
+                  </span>
+                )}
+                {preview.requiredExtraDailyMinutes !== undefined && (
+                  <span>
+                    Minimum Extra Needed:{' '}
+                    <strong className="text-amber-300">
+                      +{preview.requiredExtraDailyMinutes}m/day
+                    </strong>
                   </span>
                 )}
               </div>

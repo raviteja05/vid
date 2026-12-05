@@ -37,6 +37,7 @@ import {
   analyzeFeasibility,
   formatIsoDate,
   addDays,
+  parseIsoDate,
 } from '../../../../domain/scheduling/scheduler'
 
 type ViewMode = 'day' | 'week' | 'month'
@@ -336,6 +337,40 @@ export const CalendarView: React.FC = () => {
     })
   }, [selectedCourse, rules, targetDate, bufferPercentage])
 
+  const planStatusForDisplay = useMemo(() => {
+    const planStatus = scheduleData?.planStatus
+    const activePlan = scheduleData?.activePlan
+    if (!planStatus || !activePlan) return planStatus
+
+    const planEntries = scheduleData.entries.filter((entry) => entry.planId === activePlan.id)
+    if (planEntries.length === 0) return planStatus
+
+    const remainingMinutes = planEntries.reduce((total, entry) => {
+      if (entry.status === 'COMPLETED') return total
+      return total + Math.max(0, entry.estimatedMinutes - (entry.actualMinutes ?? 0))
+    }, 0)
+    if (remainingMinutes === 0) return planStatus
+
+    const projection = analyzeFeasibility({
+      lessons: [{
+        id: 'remaining-plan-work',
+        courseId: activePlan.courseId ?? planEntries[0].courseId,
+        title: activePlan.title,
+        durationSeconds: remainingMinutes * 60,
+        sortOrder: 0,
+      }],
+      rules,
+      startDate: formatDateKey(new Date()),
+      targetDate: activePlan.targetDate ?? undefined,
+    })
+
+    return {
+      ...planStatus,
+      projectedCompletionDate: projection.projectedCompletionDate,
+      isFeasible: !activePlan.targetDate || projection.projectedCompletionDate <= activePlan.targetDate,
+    }
+  }, [scheduleData, rules])
+
   // Generate schedule action
   const handleGenerateSchedule = async () => {
     if (!selectedCourseId) {
@@ -395,7 +430,6 @@ export const CalendarView: React.FC = () => {
 
   const today = new Date()
   const activePlan = scheduleData?.activePlan
-  const planStatus = scheduleData?.planStatus
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -451,7 +485,10 @@ export const CalendarView: React.FC = () => {
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-xs font-semibold text-slate-200 px-2 min-w-[130px] text-center">
+            <span
+              data-testid="calendar-date-label"
+              className="text-xs font-semibold text-slate-200 px-2 min-w-[130px] text-center"
+            >
               {headerDateLabel}
             </span>
             <button
@@ -491,8 +528,8 @@ export const CalendarView: React.FC = () => {
                 {activePlan.targetDate && (
                   <span>Deadline: <strong className="text-slate-300">{activePlan.targetDate}</strong></span>
                 )}
-                {planStatus?.projectedCompletionDate && (
-                  <span>Projected: <strong className="text-slate-300">{planStatus.projectedCompletionDate}</strong></span>
+                {planStatusForDisplay?.projectedCompletionDate && (
+                  <span>Projected: <strong className="text-slate-300">{planStatusForDisplay.projectedCompletionDate}</strong></span>
                 )}
               </div>
             </div>
@@ -500,9 +537,9 @@ export const CalendarView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Ahead/Behind Status Badge */}
-            {planStatus && (
+            {planStatusForDisplay && (
               <>
-                {planStatus.status === 'ON_TRACK' && (
+                {planStatusForDisplay.status === 'ON_TRACK' && (
                   <span
                     data-testid="status-badge"
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
@@ -511,23 +548,23 @@ export const CalendarView: React.FC = () => {
                     <span>On Track</span>
                   </span>
                 )}
-                {planStatus.status === 'AHEAD' && (
+                {planStatusForDisplay.status === 'AHEAD' && (
                   <span
                     data-testid="status-badge"
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Ahead by {planStatus.varianceMinutes}m</span>
+                    <span>Ahead by {planStatusForDisplay.varianceMinutes}m</span>
                   </span>
                 )}
-                {planStatus.status === 'BEHIND' && (
+                {planStatusForDisplay.status === 'BEHIND' && (
                   <div className="flex items-center gap-2">
                     <span
                       data-testid="status-badge"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Behind: {planStatus.learningDebtMinutes}m Debt</span>
+                      <span>Behind: {planStatusForDisplay.learningDebtMinutes}m Debt</span>
                     </span>
                     <button
                       onClick={() => setIsRescheduleOpen(true)}
@@ -540,7 +577,7 @@ export const CalendarView: React.FC = () => {
                 )}
 
                 {/* Feasibility Badge */}
-                {planStatus.isFeasible ? (
+                {planStatusForDisplay.isFeasible ? (
                   <span
                     data-testid="feasibility-badge"
                     className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
@@ -1216,13 +1253,19 @@ export const CalendarView: React.FC = () => {
       )}
 
       {/* Reschedule Dialog Modal */}
-      {isRescheduleOpen && planStatus && (
+      {isRescheduleOpen && planStatusForDisplay && (
         <RescheduleDialog
           isOpen={isRescheduleOpen}
           onClose={() => setIsRescheduleOpen(false)}
-          planStatus={planStatus}
-          onRescheduleApplied={async () => {
+          planStatus={planStatusForDisplay}
+          onRescheduleApplied={async (preview) => {
             await refreshCalendarData()
+            const firstPendingEntry = preview.updatedEntries.find(
+              (entry) => entry.status === 'PLANNED'
+            )
+            if (firstPendingEntry) {
+              setCurrentDate(parseIsoDate(firstPendingEntry.scheduledStart.slice(0, 10)))
+            }
           }}
         />
       )}

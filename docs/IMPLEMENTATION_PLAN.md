@@ -11,13 +11,13 @@
 | **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | **COMPLETED** |
 | **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | **COMPLETED** |
 | **Phase 7** | Study availability rules and calendar timetable views | **COMPLETED** |
-| **Phase 8** | Deterministic scheduling engine, feasibility, and ahead/behind tracking | Pending |
-| **Phase 9** | Practice tasks, assignments, and workload estimation models | Pending |
-| **Phase 10** | Missed-session automatic rescheduling and learning debt calculations | Pending |
-| **Phase 11** | XP rewards, streaks, achievements, and gamification | Pending |
-| **Phase 12** | Analytics dashboards, workload forecasting, and Recharts visualizations | Pending |
-| **Phase 13** | Database backup, safe restore, course relocation, and application settings | Pending |
-| **Phase 14** | Performance benchmarking, security hardening, E2E testing, and packaging | Pending |
+| **Phase 8** | Deterministic scheduling engine, feasibility, and ahead/behind tracking | **COMPLETED** |
+| **Phase 9** | Practice tasks, assignments, and workload estimation models | **COMPLETED** |
+| **Phase 10** | Missed-session automatic rescheduling and learning debt calculations | **COMPLETED** |
+| **Phase 11** | XP rewards, streaks, achievements, and gamification | **COMPLETED** |
+| **Phase 12** | Analytics dashboards, workload forecasting, and Recharts visualizations | **COMPLETED** |
+| **Phase 13** | Database backup, safe restore, course relocation, and application settings | **COMPLETED** |
+| **Phase 14** | Performance benchmarking, security hardening, E2E testing, and packaging | **COMPLETED** |
 
 ---
 
@@ -246,13 +246,13 @@
 
 ## Phase 10 Detail (Completed)
 - [x] Pure TypeScript rescheduling engine in `src/domain/scheduling/rescheduler.ts`:
-  - Preserves completed historical sessions prior to reference date.
-  - Detects past missed or partial sessions (`scheduledStart < today` and not completed).
+  - Preserves completed sessions and reallocates the selected plan's unfinished work in chronological order, carrying forward only remaining minutes.
+  - Retains task IDs for practice/assignment entries and starts today's work no earlier than the current local time.
   - Calculates exact learning debt in minutes and hours.
   - Strategies:
-    - `AUTO_REALLOCATE`: reallocates missed lessons into future active study days starting from today without overloading daily capacity budget.
-    - `EXTEND_DEADLINE`: shifts target completion date outwards to comfortably accommodate missed sessions at current daily pace.
-    - `INCREASE_CAPACITY`: calculates required extra daily study minutes to maintain deadline or applies custom extra daily minutes.
+    - `AUTO_REALLOCATE`: replans missed and pending work at normal capacity, keeps the target date, and reports whether it will be met.
+    - `EXTEND_DEADLINE`: replans at normal capacity and extends the target only when the projected finish is later.
+    - `INCREASE_CAPACITY`: applies the selected extra minutes per active study day, keeps the target date, and reports deadline feasibility and minimum extra pace.
   - Re-exported via `src/domain/scheduling/index.ts`.
 - [x] Shared validation schemas, types, and IPC contracts:
   - `src/shared/schemas/index.ts`: added `ReschedulePlanSchema`.
@@ -267,17 +267,18 @@
   - `src/renderer/src/features/calendar/RescheduleDialog.tsx`:
     - Modal showing exact learning debt callout.
     - Strategy selector (Auto Reallocate, Extend Deadline, Increase Daily Capacity with custom minutes).
-    - Plan impact preview explaining adjustments, reallocated sessions count, new deadline, and required extra daily pace.
+    - Plan impact preview showing reallocated sessions, projected finish, deadline feasibility, selected extra capacity, and minimum extra pace.
     - "Apply Reschedule" button committing updates atomically and refreshing timetable immediately.
   - `src/renderer/src/features/calendar/CalendarView.tsx`:
-    - Displays "Reschedule" button next to "Behind: Xm Debt" badge when learning debt exists.
+    - Displays "Reschedule" button next to "Behind: Xm Debt" badge and navigates to the first pending session after applying a new schedule.
   - `src/renderer/src/features/dashboard/DashboardView.tsx`:
     - Displays prominent Learning Debt warning banner when active plan is behind, linking directly to Calendar Rescheduler.
 - [x] Automated test suites:
-  - `tests/domain/rescheduler.test.ts` (4 tests): verifies missed session detection, learning debt calculation, auto-reallocation without overload, deadline extension, and capacity boost.
-  - `tests/repositories/rescheduling.test.ts` (1 test): verifies atomic SQLite reschedule transaction and target date update.
+  - `tests/domain/rescheduler.test.ts` (8 tests): covers learning debt, selected-plan isolation, partial work, practice task identity, current-time allocation, and strategy impacts.
+  - `tests/repositories/rescheduling.test.ts` (2 tests): verifies atomic SQLite rescheduling, target date update, and practice task persistence.
   - `tests/components/RescheduleDialog.test.tsx` (2 tests): verifies dialog rendering, strategy selection, impact preview, and reschedule application.
-- [x] Full validation: 160 passing tests across 33 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+  - `tests/components/CalendarSchedule.test.tsx` (7 tests): verifies calendar refresh and navigation to a reallocated session.
+- [x] Follow-up validation: focused scheduling/calendar tests passed (19 tests), typecheck passed, and production build passed. Full suite: 234 passed and one unrelated timestamp-order test failed in `dashboardStats.test.ts`; that file passed when run alone (4 tests).
 
 ---
 

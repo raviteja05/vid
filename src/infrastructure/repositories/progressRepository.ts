@@ -32,7 +32,7 @@ export class ProgressRepository {
       lastPositionSeconds: row.lastPositionSeconds,
       watchedSeconds: row.watchedSeconds,
       completionPercentage: row.completionPercentage,
-      completed: Boolean(row.completed),
+      completed: Boolean(row.completed || row.completedAt),
       completedAt: row.completedAt,
       lastWatchedAt: row.lastWatchedAt,
     }
@@ -61,7 +61,8 @@ export class ProgressRepository {
       const newWatchedSeconds = existing.watchedSeconds + data.watchedDeltaSeconds
       const completionPercentage =
         duration > 0 ? Math.min(100, Math.round((newWatchedSeconds / duration) * 100)) : 0
-      const isCompleted = data.completed ?? (completionPercentage >= 90 || existing.completed)
+      const isCompleted =
+        existing.completed || data.completed === true || completionPercentage >= 90
 
       this.db
         .update(lessonProgress)
@@ -78,7 +79,7 @@ export class ProgressRepository {
     } else {
       const completionPercentage =
         duration > 0 ? Math.min(100, Math.round((data.watchedDeltaSeconds / duration) * 100)) : 0
-      const isCompleted = data.completed ?? completionPercentage >= 90
+      const isCompleted = data.completed === true || completionPercentage >= 90
 
       this.db
         .insert(lessonProgress)

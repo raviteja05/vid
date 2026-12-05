@@ -169,6 +169,66 @@ describe('CalendarView - Study Plan & Schedule Integration', () => {
     })
   })
 
+  it('updates the active plan projection when daily availability changes', async () => {
+    const today = new Date()
+    const todayKey = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-')
+    const todayShortName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][today.getDay()]
+    const rules = mockRules.map((rule) =>
+      rule.dayOfWeek === today.getDay() ? { ...rule, availableMinutes: 30 } : rule
+    )
+
+    window.api.calendar.getAvailability = vi.fn().mockResolvedValue({
+      success: true,
+      data: rules,
+    })
+    window.api.calendar.getSchedule = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        availabilityRules: rules,
+        entries: [
+          {
+            id: 'remaining-session',
+            planId: mockActivePlan.id,
+            courseId: mockCourse.id,
+            entryType: 'LESSON',
+            scheduledStart: `${todayKey}T09:00:00`,
+            scheduledEnd: `${todayKey}T13:00:00`,
+            estimatedMinutes: 240,
+            actualMinutes: 0,
+            status: 'PLANNED',
+          },
+        ],
+        weeklyCapacityMinutes: 0,
+        weeklyCapacityHours: 0,
+        activePlan: mockActivePlan,
+        planStatus: mockPlanStatus,
+      },
+    })
+
+    render(<CalendarView />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-plan-status-bar').textContent).toContain('Projected:')
+    })
+    const getProjectedDate = () =>
+      screen.getByTestId('active-plan-status-bar').textContent?.match(
+        /Projected:\s*(\d{4}-\d{2}-\d{2})/
+      )?.[1]
+    const initialProjectedDate = getProjectedDate()
+
+    expect(initialProjectedDate).not.toBe(todayKey)
+
+    fireEvent.change(screen.getByLabelText(`${todayShortName} available minutes`), {
+      target: { value: '240' },
+    })
+
+    expect(getProjectedDate()).toBe(todayKey)
+  })
+
   it('opens Plan Generator Modal when clicking New Study Plan', async () => {
     render(<CalendarView />)
 
@@ -230,5 +290,75 @@ describe('CalendarView - Study Plan & Schedule Integration', () => {
     await waitFor(() => {
       expect(clearScheduleMock).toHaveBeenCalledWith(mockActivePlan.id)
     })
+  })
+
+  it('refreshes and navigates to the first pending session after rescheduling', async () => {
+    const updatedSchedule = {
+      availabilityRules: mockRules,
+      entries: [],
+      weeklyCapacityMinutes: 660,
+      weeklyCapacityHours: 11,
+      activePlan: mockActivePlan,
+      planStatus: {
+        ...mockPlanStatus,
+        status: 'BEHIND' as const,
+        learningDebtMinutes: 60,
+        learningDebtHours: 1,
+      },
+    }
+    const movedSession = {
+      id: 'moved-session',
+      planId: mockActivePlan.id,
+      courseId: mockCourse.id,
+      lessonId: 'lesson-moved',
+      lessonTitle: 'Moved lesson',
+      entryType: 'LESSON' as const,
+      scheduledStart: '2030-01-02T09:00:00',
+      scheduledEnd: '2030-01-02T09:45:00',
+      estimatedMinutes: 45,
+      actualMinutes: 0,
+      status: 'PLANNED' as const,
+    }
+    const reschedulePreview = {
+      planId: mockActivePlan.id,
+      strategy: 'AUTO_REALLOCATE' as const,
+      learningDebtMinutes: 60,
+      learningDebtHours: 1,
+      missedSessionsCount: 1,
+      reallocatedSessionsCount: 1,
+      projectedCompletionDate: '2030-01-02',
+      deadlineMet: true,
+      newTargetDate: mockActivePlan.targetDate,
+      updatedEntries: [movedSession],
+      explanation: 'Reallocated pending work.',
+    }
+
+    window.api.calendar.getSchedule = vi.fn().mockResolvedValue({
+      success: true,
+      data: updatedSchedule,
+    })
+    window.api.calendar.previewReschedule = vi.fn().mockResolvedValue({
+      success: true,
+      data: reschedulePreview,
+    })
+    window.api.calendar.applyReschedule = vi.fn().mockResolvedValue({
+      success: true,
+      data: reschedulePreview,
+    })
+
+    render(<CalendarView />)
+
+    fireEvent.click(await screen.findByTestId('open-reschedule-button'))
+    await screen.findByText('Learning Debt Recovery & Rescheduler')
+    const applyButton = await screen.findByTestId('apply-reschedule-button')
+    await waitFor(() => expect(applyButton).not.toBeDisabled())
+    fireEvent.click(applyButton)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('calendar-date-label').textContent).toContain('2030')
+    })
+    expect(window.api.calendar.applyReschedule).toHaveBeenCalledWith(
+      expect.objectContaining({ planId: mockActivePlan.id, strategy: 'AUTO_REALLOCATE' })
+    )
   })
 })

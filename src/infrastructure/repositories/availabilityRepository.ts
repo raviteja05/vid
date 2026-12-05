@@ -1,6 +1,12 @@
 import { eq, gte, lte, and } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
-import { availabilityRules, courses, lessons, scheduleEntries } from './schema'
+import {
+  availabilityRules,
+  courses,
+  lessonProgress,
+  lessons,
+  scheduleEntries,
+} from './schema'
 import type { AppDatabase } from '../../main/database/connection'
 import type {
   AvailabilityRule,
@@ -123,10 +129,13 @@ export class AvailabilityRepository {
         estimatedMinutes: scheduleEntries.estimatedMinutes,
         actualMinutes: scheduleEntries.actualMinutes,
         status: scheduleEntries.status,
+        lessonCompleted: lessonProgress.completed,
+        lessonCompletedAt: lessonProgress.completedAt,
       })
       .from(scheduleEntries)
       .leftJoin(courses, eq(scheduleEntries.courseId, courses.id))
       .leftJoin(lessons, eq(scheduleEntries.lessonId, lessons.id))
+      .leftJoin(lessonProgress, eq(scheduleEntries.lessonId, lessonProgress.lessonId))
 
     let rows
     if (startDate && endDate) {
@@ -146,21 +155,37 @@ export class AvailabilityRepository {
       rows = baseQuery.all()
     }
 
-    return rows.map((r) => ({
-      id: r.id,
-      planId: r.planId,
-      courseId: r.courseId,
-      courseTitle: r.courseTitle ?? undefined,
-      lessonId: r.lessonId,
-      lessonTitle: r.lessonTitle ?? undefined,
-      taskId: r.taskId,
-      entryType: r.entryType as ScheduleEntryType,
-      scheduledStart: r.scheduledStart,
-      scheduledEnd: r.scheduledEnd,
-      estimatedMinutes: r.estimatedMinutes,
-      actualMinutes: r.actualMinutes,
-      status: r.status as ScheduleEntryStatus,
-    }))
+    const now = new Date()
+    const localNow = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+
+    return rows.map((r) => {
+      let status = r.status as ScheduleEntryStatus
+      if (r.lessonCompleted || r.lessonCompletedAt) {
+        status = 'COMPLETED'
+      } else if (status === 'PLANNED' && r.scheduledEnd <= localNow) {
+        status = 'MISSED'
+      }
+
+      return {
+        id: r.id,
+        planId: r.planId,
+        courseId: r.courseId,
+        courseTitle: r.courseTitle ?? undefined,
+        lessonId: r.lessonId,
+        lessonTitle: r.lessonTitle ?? undefined,
+        taskId: r.taskId,
+        entryType: r.entryType as ScheduleEntryType,
+        scheduledStart: r.scheduledStart,
+        scheduledEnd: r.scheduledEnd,
+        estimatedMinutes: r.estimatedMinutes,
+        actualMinutes: r.actualMinutes,
+        status,
+      }
+    })
   }
 
   /**

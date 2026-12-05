@@ -352,6 +352,9 @@ export interface ReschedulePreview {
   learningDebtHours: number
   missedSessionsCount: number
   reallocatedSessionsCount: number
+  projectedCompletionDate: string
+  deadlineMet: boolean
+  appliedExtraDailyMinutes?: number
   originalTargetDate?: string | null
   newTargetDate?: string | null
   requiredExtraDailyMinutes?: number

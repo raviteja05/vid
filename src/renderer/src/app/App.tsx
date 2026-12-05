@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { AppLayout } from '../components/layout/AppLayout'
 import { useNavigationStore } from '../stores/navigationStore'
+import { applyTheme } from '../utils/theme'
 import { DashboardView } from '../features/dashboard/DashboardView'
 import { CoursesView } from '../features/courses/CoursesView'
 import { PlayerView } from '../features/player/PlayerView'
@@ -12,6 +13,26 @@ import { SettingsView } from '../features/settings/SettingsView'
 
 export const App: React.FC = () => {
   const currentTab = useNavigationStore((s) => s.currentTab)
+
+  useEffect(() => {
+    let active = true
+    const loadTheme = async () => {
+      try {
+        if (!window.api?.app?.getSettings) return
+        const result = await window.api.app.getSettings()
+        if (active && result.success && result.data) {
+          applyTheme(result.data.theme)
+        }
+      } catch (error) {
+        console.error('Failed to load saved theme:', error)
+      }
+    }
+
+    void loadTheme()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const renderContent = () => {
     switch (currentTab) {

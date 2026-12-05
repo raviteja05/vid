@@ -162,6 +162,127 @@ describe('AvailabilityRepository', () => {
     expect(entry.status).toBe('PLANNED')
   })
 
+  it('derives completed and missed statuses for planned calendar entries', () => {
+    const courseId = randomUUID()
+    const sectionId = randomUUID()
+    const completedFileId = randomUUID()
+    const missedFileId = randomUUID()
+    const completedLessonId = randomUUID()
+    const missedLessonId = randomUUID()
+    const planId = randomUUID()
+
+    db.insert(schema.courses)
+      .values({ id: courseId, title: 'Status Course', rootPath: 'C:\\Courses\\Status' })
+      .run()
+    db.insert(schema.courseSections)
+      .values({ id: sectionId, courseId, name: 'Section', relativePath: 'section' })
+      .run()
+    db.insert(schema.courseFiles)
+      .values([
+        {
+          id: completedFileId,
+          courseId,
+          sectionId,
+          fileName: 'completed.mp4',
+          relativePath: 'section/completed.mp4',
+          fileType: 'VIDEO',
+          fileSize: 1024,
+          modifiedAt: '2026-01-01',
+        },
+        {
+          id: missedFileId,
+          courseId,
+          sectionId,
+          fileName: 'missed.mp4',
+          relativePath: 'section/missed.mp4',
+          fileType: 'VIDEO',
+          fileSize: 1024,
+          modifiedAt: '2026-01-01',
+        },
+      ])
+      .run()
+    db.insert(schema.lessons)
+      .values([
+        {
+          id: completedLessonId,
+          courseId,
+          sectionId,
+          fileId: completedFileId,
+          title: 'Completed lesson',
+          durationSeconds: 1800,
+          sortOrder: 1,
+        },
+        {
+          id: missedLessonId,
+          courseId,
+          sectionId,
+          fileId: missedFileId,
+          title: 'Missed lesson',
+          durationSeconds: 1800,
+          sortOrder: 2,
+        },
+      ])
+      .run()
+
+    const pastEnd = new Date(Date.now() - 60 * 60 * 1000)
+    const formatLocalDateTime = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+        date.getDate()
+      ).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(
+        date.getMinutes()
+      ).padStart(2, '0')}:00`
+    const pastStart = new Date(pastEnd.getTime() - 30 * 60 * 1000)
+
+    db.insert(schema.learningPlans)
+      .values({ id: planId, title: 'Status Plan', startDate: '2026-01-01' })
+      .run()
+    db.insert(schema.scheduleEntries)
+      .values([
+        {
+          id: randomUUID(),
+          planId,
+          courseId,
+          lessonId: completedLessonId,
+          entryType: 'LESSON',
+          scheduledStart: formatLocalDateTime(pastStart),
+          scheduledEnd: formatLocalDateTime(pastEnd),
+          estimatedMinutes: 30,
+          actualMinutes: 0,
+          status: 'PLANNED',
+        },
+        {
+          id: randomUUID(),
+          planId,
+          courseId,
+          lessonId: missedLessonId,
+          entryType: 'LESSON',
+          scheduledStart: formatLocalDateTime(pastStart),
+          scheduledEnd: formatLocalDateTime(pastEnd),
+          estimatedMinutes: 30,
+          actualMinutes: 0,
+          status: 'PLANNED',
+        },
+      ])
+      .run()
+    db.insert(schema.lessonProgress)
+      .values({
+        id: randomUUID(),
+        courseId,
+        lessonId: completedLessonId,
+        lastPositionSeconds: 1800,
+        watchedSeconds: 1800,
+        completionPercentage: 100,
+        completed: false,
+        completedAt: new Date().toISOString(),
+      })
+      .run()
+
+    const entries = availabilityRepo.getScheduleEntries()
+
+    expect(entries.find((entry) => entry.lessonId === completedLessonId)?.status).toBe('COMPLETED')
+    expect(entries.find((entry) => entry.lessonId === missedLessonId)?.status).toBe('MISSED')
+  })
+
   it('filters schedule entries outside the requested range', () => {
     const courseId = randomUUID()
     const planId = randomUUID()

@@ -160,15 +160,15 @@
 - **Context**: When life interrupts a learner's study schedule, fallen-behind plans often collapse because manual re-planning is tedious and frustrating. Fixed calendars create compounding guilt. The engine must automatically calculate accumulated learning debt from past missed sessions and offer non-destructive recovery strategies.
 - **Decision**:
   1. Implement pure domain rescheduling in `src/domain/scheduling/rescheduler.ts`:
-     - Separate completed historical sessions from uncompleted past/future entries, preserving historical completed logs untouched.
+     - Preserve completed sessions; reallocate selected-plan missed and pending work in chronological order, carrying only unfinished minutes and retaining task IDs.
      - Evaluate learning debt: total unfinished planned minutes prior to reference date.
      - Support 3 distinct recovery strategies:
-       - `AUTO_REALLOCATE`: Sequential reallocation of missed sessions into future active study days starting today, strictly respecting daily capacity without overloading.
-       - `EXTEND_DEADLINE`: Shifts completion deadline outwards by required days to accommodate debt at normal pace.
-       - `INCREASE_CAPACITY`: Calculates required extra daily minutes (or applies user input) to maintain existing deadline.
+       - `AUTO_REALLOCATE`: Replan missed and pending work from the current local time at normal capacity; preserve the target date and report whether it will be met.
+       - `EXTEND_DEADLINE`: Replan at normal capacity and extend the target only when projected completion requires it.
+       - `INCREASE_CAPACITY`: Apply the selected extra minutes per active study day; preserve the target date and report deadline feasibility and minimum extra pace.
   2. Implement atomic reschedule persistence in `ScheduleRepository.applyReschedulePlan()` replacing scheduled entries and updating `learning_plans.target_date` inside a SQLite transaction.
-  3. UI integration via `RescheduleDialog`: interactive strategy selector with live material impact preview and instant atomic execution. Dashboard and Calendar views display learning debt alerts when status is `BEHIND`.
-- **Consequences**: Flexible, guilt-free learning debt recovery that prevents schedule abandonment while preserving completed session integrity.
+  3. UI integration via `RescheduleDialog`: interactive strategy selector with projected finish/deadline impact, selected-capacity preview, and atomic execution. After apply, Calendar refreshes and navigates to the first pending reallocated session. Dashboard and Calendar views display learning debt alerts when status is `BEHIND`.
+- **Consequences**: Flexible, guilt-free learning debt recovery that preserves completed session integrity and makes both the persisted reallocation and its deadline impact visible to the learner.
 
 ---
 

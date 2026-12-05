@@ -46,6 +46,8 @@ describe('SettingsView Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    document.documentElement.classList.remove('dark', 'light')
+    document.documentElement.style.colorScheme = ''
 
     updateSettingsMock = vi.fn().mockResolvedValue({
       success: true,
@@ -113,6 +115,11 @@ describe('SettingsView Component', () => {
     fireEvent.change(themeSelect, { target: { value: 'light' } })
     expect(document.documentElement.classList.contains('light')).toBe(true)
     expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe('light')
+
+    fireEvent.change(themeSelect, { target: { value: 'dark' } })
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(document.documentElement.style.colorScheme).toBe('dark')
   })
 
   it('saves updated settings when Save Settings button is clicked', async () => {

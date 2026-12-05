@@ -18,6 +18,83 @@
   --border: 217 33% 20%;
   --input: 217 33% 20%;
   --ring: 263 70% 50%;
+  --slate-50: 210 40% 98%;
+  --slate-100: 210 40% 96.1%;
+  --slate-200: 214.3 31.8% 91.4%;
+  --slate-300: 212.7 26.8% 83.9%;
+  --slate-400: 215 20.2% 65.1%;
+  --slate-500: 215.4 16.3% 46.9%;
+  --slate-600: 215.3 19.3% 34.5%;
+  --slate-700: 215.3 25% 26.7%;
+  --slate-800: 217.2 32.6% 17.5%;
+  --slate-900: 222.2 47.4% 11.2%;
+  --slate-950: 228.6 84% 4.9%;
+}
+
+html.light {
+  color-scheme: light;
+  --background: 210 40% 98%;
+  --foreground: 222.2 47.4% 11.2%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 47.4% 11.2%;
+  --border: 214.3 31.8% 85%;
+  --input: 214.3 31.8% 85%;
+  --slate-50: 222.2 47.4% 11.2%;
+  --slate-100: 222.2 47.4% 11.2%;
+  --slate-200: 215 28% 17%;
+  --slate-300: 215 25% 27%;
+  --slate-400: 215 16% 40%;
+  --slate-500: 215.4 16.3% 46.9%;
+  --slate-600: 215.3 19.3% 34.5%;
+  --slate-700: 214.3 31.8% 91.4%;
+  --slate-800: 210 40% 96.1%;
+  --slate-900: 0 0% 100%;
+  --slate-950: 210 40% 98%;
+}
+
+html.light .text-white {
+  color: hsl(var(--foreground));
+}
+
+html.light .text-slate-100 { color: hsl(222.2 47.4% 11.2%); }
+html.light .text-slate-200 { color: hsl(215 28% 17%); }
+html.light .text-slate-300 { color: hsl(215 25% 27%); }
+html.light .text-slate-400 { color: hsl(215 16% 40%); }
+html.light .text-slate-500 { color: hsl(215.4 16.3% 46.9%); }
+html.light .text-slate-600 { color: hsl(215.3 19.3% 34.5%); }
+html.light .text-slate-700 { color: hsl(215 28% 17%); }
+html.light .text-slate-800 { color: hsl(222.2 47.4% 11.2%); }
+html.light .text-slate-900 { color: hsl(222.2 47.4% 11.2%); }
+html.light .text-slate-950 { color: hsl(222.2 47.4% 11.2%); }
+
+html.light .text-purple-300,
+html.light .text-purple-400 { color: #7e22ce; }
+html.light .text-emerald-300,
+html.light .text-emerald-400 { color: #047857; }
+html.light .text-rose-300,
+html.light .text-rose-400 { color: #be123c; }
+html.light .text-amber-300,
+html.light .text-amber-400 { color: #b45309; }
+html.light .text-blue-300,
+html.light .text-blue-400 { color: #1d4ed8; }
+html.light .text-indigo-300,
+html.light .text-indigo-400 { color: #4338ca; }
+
+html.light .bg-purple-500.text-white,
+html.light .bg-purple-600.text-white,
+html.light .bg-emerald-500.text-white,
+html.light .bg-emerald-600.text-white,
+html.light .bg-rose-500.text-white,
+html.light .bg-rose-600.text-white,
+html.light .bg-red-500.text-white,
+html.light .bg-red-600.text-white,
+html.light .bg-blue-500.text-white,
+html.light .bg-blue-600.text-white,
+html.light .bg-amber-500.text-white,
+html.light .bg-amber-600.text-white,
+html.light .bg-indigo-600.text-white,
+html.light .bg-gradient-to-r .text-white {
+  color: #fff;
 }
 
 * {
@@ -30,6 +107,31 @@ body {
   user-select: none;
   overflow: hidden;
   height: 100vh;
+}
+
+.player-stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.player-stage--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Custom scrollbars */

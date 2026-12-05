@@ -22,6 +22,8 @@ import { useNavigationStore } from '../../stores/navigationStore'
 import { buildMediaUrl } from '@shared/contracts'
 import type { CourseDetails, CourseSectionDetail, Lesson } from '@shared/types'
 
+type PlayerLesson = Lesson & { completed?: boolean; progressPercentage?: number }
+
 export const PlayerView: React.FC = () => {
   const selectedCourseId = useNavigationStore((s) => s.selectedCourseId)
   const selectedLessonId = useNavigationStore((s) => s.selectedLessonId)
@@ -30,8 +32,8 @@ export const PlayerView: React.FC = () => {
 
   const [courseDetails, setCourseDetails] = useState<CourseDetails | null>(null)
   const [coursesList, setCoursesList] = useState<Array<{ id: string; title: string; totalLessons: number }>>([])
-  const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
-  const [allLessons, setAllLessons] = useState<Lesson[]>([])
+  const [activeLesson, setActiveLesson] = useState<PlayerLesson | null>(null)
+  const [allLessons, setAllLessons] = useState<PlayerLesson[]>([])
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -47,8 +49,57 @@ export const PlayerView: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const playerContainerRef = useRef<HTMLDivElement | null>(null)
   const lastFlushedTimeRef = useRef<number>(0)
-  const activeLessonRef = useRef<Lesson | null>(null)
+  const activeLessonRef = useRef<PlayerLesson | null>(null)
   activeLessonRef.current = activeLesson
+
+  const markLessonCompleted = useCallback((lessonId: string) => {
+    setAllLessons((lessons) =>
+      lessons.map((lesson) => (lesson.id === lessonId ? { ...lesson, completed: true } : lesson))
+    )
+    setActiveLesson((lesson) =>
+      lesson?.id === lessonId ? { ...lesson, completed: true } : lesson
+    )
+    setCourseDetails((details) => {
+      if (!details) return details
+
+      const updateSections = (
+        sections: CourseSectionDetail[]
+      ): { sections: CourseSectionDetail[]; completedLessons: number } => {
+        let completedLessons = 0
+        const updatedSections = sections.map((section) => {
+          const lessons = section.lessons.map((lesson) => {
+            const updatedLesson =
+              lesson.id === lessonId ? { ...lesson, completed: true } : lesson
+            if (updatedLesson.completed) completedLessons += 1
+            return updatedLesson
+          })
+          const subsections = updateSections(section.subsections)
+          completedLessons += subsections.completedLessons
+          return { ...section, lessons, subsections: subsections.sections }
+        })
+
+        return { sections: updatedSections, completedLessons }
+      }
+
+      const updated = updateSections(details.sections)
+      const totalLessons = details.progressSummary.totalLessons
+      const completionPercentage =
+        totalLessons > 0
+          ? Math.round((updated.completedLessons / totalLessons) * 100)
+          : 0
+
+      return {
+        ...details,
+        course: { ...details.course, completedLessons: updated.completedLessons },
+        sections: updated.sections,
+        progressSummary: {
+          ...details.progressSummary,
+          completedLessons: updated.completedLessons,
+          completionPercentage,
+        },
+      }
+    })
+  }, [])
 
   // Load course details or fallback course list
   useEffect(() => {
@@ -60,7 +111,7 @@ export const PlayerView: React.FC = () => {
             setCourseDetails(res.data)
 
             // Flatten all playable lessons in order
-            const flat: Lesson[] = []
+            const flat: PlayerLesson[] = []
             const extractLessons = (sections: CourseSectionDetail[]) => {
               for (const s of sections) {
                 flat.push(...s.lessons)
@@ -118,7 +169,7 @@ export const PlayerView: React.FC = () => {
 
       if (delta > 0.5 || completed) {
         try {
-          await window.api.lesson.saveProgress({
+          const result = await window.api.lesson.saveProgress({
             courseId: selectedCourseId,
             lessonId: lesson.id,
             lastPositionSeconds: curr,
@@ -129,13 +180,18 @@ export const PlayerView: React.FC = () => {
             },
             completed,
           })
+          if (!result.success) {
+            console.error('Failed to flush progress:', result.error?.message ?? 'Save was rejected')
+            return
+          }
           lastFlushedTimeRef.current = curr
+          if (completed) markLessonCompleted(lesson.id)
         } catch (err) {
           console.error('Failed to flush progress:', err)
         }
       }
     },
-    [selectedCourseId]
+    [markLessonCompleted, selectedCourseId]
   )
 
   // Flush on unmount or beforeunload
@@ -258,14 +314,41 @@ export const PlayerView: React.FC = () => {
     videoRef.current.muted = nextMuted
   }
 
-  const toggleFullscreen = () => {
-    if (!playerContainerRef.current) return
-    if (!document.fullscreenElement) {
-      playerContainerRef.current.requestFullscreen().then(() => setIsFullscreen(true))
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false))
+  const toggleFullscreen = async () => {
+    const playerContainer = playerContainerRef.current
+    if (!playerContainer) return
+
+    if (isFullscreen) {
+      if (document.fullscreenElement === playerContainer) {
+        try {
+          await document.exitFullscreen()
+        } catch (err) {
+          console.error('Failed to exit player fullscreen:', err)
+        }
+      } else {
+        setIsFullscreen(false)
+      }
+      return
+    }
+
+    setIsFullscreen(true)
+    if (typeof playerContainer.requestFullscreen !== 'function') return
+
+    try {
+      await playerContainer.requestFullscreen()
+    } catch (err) {
+      console.error('Failed to toggle player fullscreen:', err)
     }
   }
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === playerContainerRef.current)
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  }, [])
 
   const handlePrevLesson = () => {
     if (!activeLesson || allLessons.length <= 1) return
@@ -338,12 +421,17 @@ export const PlayerView: React.FC = () => {
           e.preventDefault()
           handlePrevLesson()
           break
+        case 'escape':
+          if (isFullscreen && document.fullscreenElement !== playerContainerRef.current) {
+            setIsFullscreen(false)
+          }
+          break
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [currentTime, duration, volume, isMuted, isPlaying, activeLesson, allLessons])
+  }, [currentTime, duration, volume, isMuted, isPlaying, isFullscreen, activeLesson, allLessons])
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60)
@@ -402,7 +490,7 @@ export const PlayerView: React.FC = () => {
         {/* HTML5 Video Stage */}
         <div
           ref={playerContainerRef}
-          className="relative aspect-video w-full rounded-2xl bg-black border border-slate-800 overflow-hidden shadow-2xl flex flex-col justify-end group"
+          className={`player-stage relative aspect-video w-full rounded-2xl bg-black border border-slate-800 overflow-hidden shadow-2xl flex flex-col justify-end group${isFullscreen ? ' player-stage--fullscreen' : ''}`}
         >
           {activeLesson && mediaUrl ? (
             <video
@@ -528,10 +616,11 @@ export const PlayerView: React.FC = () => {
 
                 <button
                   onClick={toggleFullscreen}
-                  title="Fullscreen (F)"
-                  className="hover:text-white transition-colors p-1"
+                  title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  className="rounded-lg bg-slate-950/80 p-2 text-white hover:bg-purple-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 transition-colors"
                 >
-                  {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+                  {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
                 </button>
               </div>
             </div>
@@ -545,11 +634,13 @@ export const PlayerView: React.FC = () => {
               {courseDetails?.course.title}
             </span>
             <button
-              onClick={() => flushProgress(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white text-xs font-medium transition-all"
+              onClick={() => void flushProgress(true)}
+              disabled={activeLesson?.completed}
+              aria-label={activeLesson?.completed ? 'Lesson completed' : 'Mark as Complete'}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white text-xs font-medium transition-all disabled:cursor-default disabled:hover:bg-emerald-500/10"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Mark as Complete</span>
+              <span>{activeLesson?.completed ? 'Completed' : 'Mark as Complete'}</span>
             </button>
           </div>
           <h2 className="text-base font-bold text-white">{activeLesson?.title || 'No Lesson'}</h2>

@@ -14,6 +14,7 @@ import {
   HardDrive,
 } from 'lucide-react'
 import type { AppSettings, Course, SystemInfo, BackupInfo } from '@shared/types'
+import { applyTheme } from '../../utils/theme'
 
 export const SettingsView: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
@@ -39,20 +40,6 @@ export const SettingsView: React.FC = () => {
 
   // Restore confirmation modal
   const [pendingRestoreFile, setPendingRestoreFile] = useState<string | null>(null)
-
-  const applyTheme = (theme: 'light' | 'dark' | 'system') => {
-    const root = document.documentElement
-    root.classList.remove('dark', 'light')
-    if (theme === 'system') {
-      const prefersDark =
-        typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches
-      root.classList.add(prefersDark ? 'dark' : 'light')
-    } else {
-      root.classList.add(theme)
-    }
-  }
 
   useEffect(() => {
     async function loadData() {

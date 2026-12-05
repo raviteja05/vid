@@ -150,4 +150,124 @@ describe('PlayerView Component', () => {
 
     expect(speedSelect).toHaveValue('1.5')
   })
+
+  it('shows completion after manually marking the active lesson complete', async () => {
+    render(<PlayerView />)
+
+    const completeButton = await screen.findByRole('button', { name: 'Mark as Complete' })
+    fireEvent.click(completeButton)
+
+    await waitFor(() => {
+      expect(window.api.lesson.saveProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ lessonId: 'l-1', completed: true })
+      )
+      expect(screen.getByText('Completed')).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /Generic Constraints/ }).querySelector('svg')
+      ).toHaveClass('text-emerald-400')
+    })
+  })
+
+  it('shows completion in the curriculum when a video ends', async () => {
+    render(<PlayerView />)
+
+    await screen.findByText('Course Content')
+    const video = document.querySelector('video')
+    expect(video).not.toBeNull()
+    fireEvent.ended(video!)
+
+    await waitFor(() => {
+      expect(window.api.lesson.saveProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ lessonId: 'l-1', completed: true })
+      )
+      expect(
+        screen.getByRole('button', { name: /Generic Constraints/ }).querySelector('svg')
+      ).toHaveClass('text-emerald-400')
+    })
+  })
+
+  it('requests fullscreen on the video stage when fullscreen is clicked', async () => {
+    const originalRequestFullscreen = HTMLElement.prototype.requestFullscreen
+    const originalFullscreenElement = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen,
+    })
+
+    try {
+      render(<PlayerView />)
+
+      const fullscreenButton = await screen.findByTitle('Fullscreen (F)')
+      const playerStage = fullscreenButton.closest('.aspect-video')
+
+      fireEvent.click(fullscreenButton)
+
+      await waitFor(() => {
+        expect(requestFullscreen).toHaveBeenCalledOnce()
+        expect(requestFullscreen.mock.contexts[0]).toBe(playerStage)
+      })
+      expect(playerStage).toHaveClass('player-stage', 'player-stage--fullscreen')
+
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        value: playerStage,
+      })
+      fireEvent(document, new Event('fullscreenchange'))
+      expect(screen.getByTitle('Exit Fullscreen (F)')).toBeInTheDocument()
+    } finally {
+      if (originalRequestFullscreen) {
+        Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+          configurable: true,
+          value: originalRequestFullscreen,
+        })
+      } else {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen
+      }
+
+      if (originalFullscreenElement) {
+        Object.defineProperty(document, 'fullscreenElement', originalFullscreenElement)
+      } else {
+        Reflect.deleteProperty(document, 'fullscreenElement')
+      }
+    }
+  })
+
+  it('keeps the player expanded and exits on Escape when native fullscreen fails', async () => {
+    const originalRequestFullscreen = HTMLElement.prototype.requestFullscreen
+    const requestFullscreen = vi.fn().mockRejectedValue(new Error('Fullscreen unavailable'))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen,
+    })
+
+    try {
+      render(<PlayerView />)
+
+      const fullscreenButton = await screen.findByTitle('Fullscreen (F)')
+      const playerStage = fullscreenButton.closest('.player-stage')
+      fireEvent.click(fullscreenButton)
+
+      await waitFor(() => {
+        expect(playerStage).toHaveClass('player-stage--fullscreen')
+        expect(screen.getByTitle('Exit Fullscreen (F)')).toBeInTheDocument()
+      })
+
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(playerStage).not.toHaveClass('player-stage--fullscreen')
+      expect(screen.getByTitle('Fullscreen (F)')).toBeInTheDocument()
+      expect(consoleError).toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+      if (originalRequestFullscreen) {
+        Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+          configurable: true,
+          value: originalRequestFullscreen,
+        })
+      } else {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen
+      }
+    }
+  })
 })

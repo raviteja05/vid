@@ -4,6 +4,56 @@
 - **Current Phase**: Phase 13 & Phase 14
 - **Status**: **ALL 14 PHASES COMPLETED**. Project is feature-complete, security-hardened, and release-packaged.
 
+## 1.1 Latest Follow-up: Player Fullscreen
+- Player fullscreen expands to the app viewport immediately, even when Chromium's fullscreen request is unavailable or rejected.
+- Fullscreen state follows browser `fullscreenchange` events, and Escape exits the CSS fallback; native fullscreen failures are logged.
+- Modified `src/renderer/src/features/player/PlayerView.tsx`, `src/renderer/src/styles/globals.css`, and `tests/components/PlayerView.test.tsx`.
+- Validation: focused `PlayerView.test.tsx` passed (5 tests), `npm run typecheck` passed, and `npm run build` passed.
+
+## 1.2 Latest Follow-up: Theme Switching
+- Connected Tailwind slate colors to CSS theme variables so selecting light changes the app's surfaces and text, not just the root class.
+- The saved theme is applied at app startup; switching theme updates `color-scheme` for native controls.
+- Modified `tailwind.config.js`, `src/renderer/src/styles/globals.css`, `src/renderer/src/utils/theme.ts`, `src/renderer/src/app/App.tsx`, `src/renderer/src/features/settings/SettingsView.tsx`, and `tests/components/SettingsView.test.tsx`.
+- Validation: focused `SettingsView.test.tsx` passed (4 tests), `npm run typecheck` passed, and `npm run build` passed. Production CSS verified to emit the variable-based slate palette and light-mode overrides.
+
+## 1.3 Latest Follow-up: Player Completion Indicator
+- Player completion saves now update the active lesson, flattened lesson list, and course-details snapshot after the IPC save succeeds.
+- The curriculum sidebar displays a completion check immediately; the active lesson button changes to a disabled "Completed" state.
+- Covers natural video end and manual completion in `tests/components/PlayerView.test.tsx`.
+- Validation: focused `PlayerView.test.tsx` passed (7 tests), `npm run typecheck` passed, and `npm run build` passed.
+
+## 1.4 Latest Follow-up: Live Calendar Finish Projection
+- The active plan's projected finish date recalculates from unfinished scheduled minutes and current availability rules, so changing daily study minutes updates the projection immediately without silently rewriting saved sessions.
+- Added a regression test in `tests/components/CalendarSchedule.test.tsx`.
+- Modified `src/renderer/src/features/calendar/CalendarView.tsx`, `tests/components/CalendarSchedule.test.tsx`, and `docs/KNOWN_ISSUES.md`.
+- Validation: focused `CalendarSchedule.test.tsx` passed (6 tests); full suite passed (226 tests across 43 files); `npm run typecheck` passed; `npm run build` passed.
+
+## 1.5 Latest Follow-up: Calendar Session Statuses
+- Calendar entries derive `COMPLETED` from lesson progress and `MISSED` when an unfinished planned session has passed its scheduled end time. Lesson completion is now sticky across periodic playback saves; existing completion timestamps recover records whose completion flag was cleared by an older save.
+- Added regression coverage in `tests/repositories/availabilityRepository.test.ts` and `tests/repositories/progressRepository.test.ts`.
+- Modified `src/infrastructure/repositories/availabilityRepository.ts`, `src/infrastructure/repositories/progressRepository.ts`, both repository test files, and `docs/KNOWN_ISSUES.md`.
+- Validation: focused repository tests passed (11 tests); full suite passed (229 tests across 43 files); `npm run typecheck` passed; `npm run build` passed.
+
+## 1.6 Latest Follow-up: Plan-Scoped Rescheduling
+- The rescheduler now filters calendar entries by the selected plan, preventing sessions from other plans from being pulled into the reallocation. Partial sessions carry forward only unfinished minutes.
+- Added a domain regression case in `tests/domain/rescheduler.test.ts`.
+- Modified `src/domain/scheduling/rescheduler.ts`, `tests/domain/rescheduler.test.ts`, and `docs/KNOWN_ISSUES.md`.
+- Validation: focused rescheduler/repository/dialog tests passed (8 tests); `npm run typecheck` and `npm run build` passed. Full suite had 229 passing tests and one intermittent, unrelated `dashboardStats.test.ts` timestamp-order failure; that test passes when run alone.
+
+## 1.7 Latest Follow-up: Reschedule Strategy Behavior
+- Reallocation starts no earlier than the current local time and avoids capacity/time overlaps with preserved completed sessions. `AUTO_REALLOCATE` keeps the target date, `EXTEND_DEADLINE` only extends it if needed, and `INCREASE_CAPACITY` applies the selected extra minutes while reporting the projected finish and minimum pace required.
+- The applied plan refreshes the calendar and navigates to its first pending session.
+- Added reference-time, selected-capacity, target-impact, and dialog callback coverage in `tests/domain/rescheduler.test.ts` and `tests/components/RescheduleDialog.test.tsx`.
+- Modified `src/domain/scheduling/rescheduler.ts`, `src/shared/types/index.ts`, `src/renderer/src/features/calendar/RescheduleDialog.tsx`, `src/renderer/src/features/calendar/CalendarView.tsx`, both test files, and `docs/KNOWN_ISSUES.md`.
+- Validation at that point: focused rescheduler, repository, dialog, and calendar tests passed (16 tests); `npm run typecheck` passed. See the latest follow-up below for final validation.
+
+## 1.8 Latest Follow-up: Reschedule Consistency and Strategy Clarity
+- Rescheduling now processes selected-plan entries in chronological order and preserves practice/assignment `taskId`s when generating replacement sessions. This prevents non-lesson work from being converted into empty lesson references or losing its task association.
+- The dialog now explains each strategy's behavior: auto reallocates at normal capacity and keeps the target date; extend changes the target only when projected completion requires it; increase applies the selected extra minutes per active day while keeping the target and showing deadline feasibility. The preview names the target deadline and shows projected completion/capacity impact.
+- Updated Phase 10 and ADR-016 documentation to match the implemented behavior.
+- Modified `src/domain/scheduling/rescheduler.ts`, `src/renderer/src/features/calendar/RescheduleDialog.tsx`, `tests/domain/rescheduler.test.ts`, `tests/repositories/rescheduling.test.ts`, `docs/IMPLEMENTATION_PLAN.md`, `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, and this handoff. Calendar refresh/navigation and preview contract changes from the preceding follow-up remain in `src/renderer/src/features/calendar/CalendarView.tsx`, `src/shared/types/index.ts`, `tests/components/CalendarSchedule.test.tsx`, and `tests/components/RescheduleDialog.test.tsx`.
+- Validation: focused rescheduling/calendar tests passed (19 tests); `npm run typecheck` passed; `npm run build` passed. Full suite reported 234 passed and one unrelated `dashboardStats.test.ts` timestamp-order failure; running that file alone passed all 4 tests.
+
 ---
 
 ## 2. Completed Features & Deliverables

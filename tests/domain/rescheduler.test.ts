@@ -123,8 +123,108 @@ describe('Domain: Missed-Session Rescheduler & Learning Debt Recovery', () => {
     expect(newSessions[2].scheduledStart.startsWith('2026-12-04')).toBe(true)
     expect(newSessions[2].lessonTitle).toBe('Lesson 4')
 
-    // Strategy auto-extends target date if last session exceeds original target
-    expect(preview.newTargetDate).toBe('2026-12-04')
+    // Auto reallocation preserves the deadline and reports whether the plan exceeds it.
+    expect(preview.newTargetDate).toBe('2026-12-03')
+    expect(preview.deadlineMet).toBe(false)
+  })
+
+  it('only reschedules the selected plan and carries forward unfinished partial minutes', () => {
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      targetDate: '2026-12-03',
+      rules,
+      existingEntries: [
+        {
+          ...existingEntries[3],
+          actualMinutes: 20,
+          status: 'PARTIAL',
+        },
+        {
+          ...existingEntries[3],
+          id: 'other-plan-entry',
+          planId: 'plan-2',
+          lessonId: 'other-plan-lesson',
+        },
+      ],
+      strategy: 'AUTO_REALLOCATE',
+      referenceDate,
+    })
+
+    expect(preview.updatedEntries).toHaveLength(1)
+    expect(preview.updatedEntries[0].planId).toBe('plan-1')
+    expect(preview.updatedEntries[0].lessonId).toBe('lesson-4')
+    expect(preview.updatedEntries[0].estimatedMinutes).toBe(40)
+    expect(preview.updatedEntries[0].scheduledStart).toBe('2026-12-02T09:00:00')
+  })
+
+  it('preserves task identity when reallocating non-lesson calendar work', () => {
+    const taskEntry: ScheduleEntry = {
+      id: 'task-entry',
+      planId: 'plan-1',
+      courseId: 'course-1',
+      lessonId: null,
+      taskId: 'practice-task-1',
+      lessonTitle: 'Practice task',
+      entryType: 'PRACTICE',
+      scheduledStart: '2026-12-03T09:00:00',
+      scheduledEnd: '2026-12-03T09:30:00',
+      estimatedMinutes: 30,
+      actualMinutes: 0,
+      status: 'PLANNED',
+    }
+
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      rules,
+      existingEntries: [taskEntry],
+      strategy: 'AUTO_REALLOCATE',
+      referenceDate,
+    })
+
+    expect(preview.updatedEntries[0].taskId).toBe('practice-task-1')
+    expect(preview.updatedEntries[0].lessonId).toBeNull()
+    expect(preview.updatedEntries[0].entryType).toBe('PRACTICE')
+  })
+
+  it('starts today at the next available time and reports the resulting deadline impact', () => {
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      targetDate: '2026-12-03',
+      rules,
+      existingEntries,
+      strategy: 'AUTO_REALLOCATE',
+      referenceDate,
+      referenceTime: '17:15',
+    })
+
+    expect(preview.updatedEntries.find((entry) => entry.status === 'PLANNED')?.scheduledStart)
+      .toBe('2026-12-02T17:15:00')
+    expect(preview.projectedCompletionDate).toBe('2026-12-04')
+    expect(preview.deadlineMet).toBe(false)
+    expect(preview.newTargetDate).toBe('2026-12-03')
+  })
+
+  it('uses the selected extra daily capacity to meet the target when possible', () => {
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      targetDate: '2026-12-03',
+      rules,
+      existingEntries,
+      strategy: 'INCREASE_CAPACITY',
+      additionalDailyMinutes: 60,
+      referenceDate,
+      referenceTime: '09:00',
+    })
+
+    expect(preview.projectedCompletionDate).toBe('2026-12-03')
+    expect(preview.deadlineMet).toBe(true)
+    expect(preview.newTargetDate).toBe('2026-12-03')
+    expect(preview.requiredExtraDailyMinutes).toBe(30)
+    expect(preview.appliedExtraDailyMinutes).toBe(60)
   })
 
   it('extends target deadline explicitly in EXTEND_DEADLINE strategy', () => {
@@ -139,7 +239,7 @@ describe('Domain: Missed-Session Rescheduler & Learning Debt Recovery', () => {
     })
 
     expect(preview.newTargetDate).toBe('2026-12-04')
-    expect(preview.explanation).toContain('Extended completion deadline to 2026-12-04')
+    expect(preview.explanation).toContain('Deadline adjusted to 2026-12-04')
   })
 
   it('increases daily study capacity to meet deadline in INCREASE_CAPACITY strategy', () => {

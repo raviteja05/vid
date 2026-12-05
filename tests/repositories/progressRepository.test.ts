@@ -105,6 +105,57 @@ describe('ProgressRepository', () => {
     expect(p.completedAt).not.toBeNull()
   })
 
+  it('keeps a completed lesson complete during subsequent playback saves', () => {
+    const completed = progressRepo.saveProgress({
+      courseId,
+      lessonId,
+      lastPositionSeconds: 30,
+      watchedDeltaSeconds: 30,
+      completed: true,
+    })
+    expect(completed.completed).toBe(true)
+
+    const subsequentPlaybackSave = progressRepo.saveProgress({
+      courseId,
+      lessonId,
+      lastPositionSeconds: 35,
+      watchedDeltaSeconds: 5,
+      completed: false,
+    })
+
+    expect(subsequentPlaybackSave.completed).toBe(true)
+    expect(subsequentPlaybackSave.completedAt).toBe(completed.completedAt)
+  })
+
+  it('recovers completed state from its timestamp if a later save cleared the flag', () => {
+    const completedAt = '2026-12-05T12:00:00.000Z'
+    db.insert(schema.lessonProgress)
+      .values({
+        id: 'progress-p1',
+        courseId,
+        lessonId,
+        lastPositionSeconds: 30,
+        watchedSeconds: 30,
+        completionPercentage: 30,
+        completed: false,
+        completedAt,
+      })
+      .run()
+
+    expect(progressRepo.getProgress(lessonId)?.completed).toBe(true)
+
+    const recovered = progressRepo.saveProgress({
+      courseId,
+      lessonId,
+      lastPositionSeconds: 35,
+      watchedDeltaSeconds: 5,
+      completed: false,
+    })
+
+    expect(recovered.completed).toBe(true)
+    expect(recovered.completedAt).toBe(completedAt)
+  })
+
   it('records and retrieves watch intervals', () => {
     progressRepo.recordWatchInterval(lessonId, 0, 30)
     progressRepo.recordWatchInterval(lessonId, 30, 60)

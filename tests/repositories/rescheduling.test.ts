@@ -154,4 +154,33 @@ describe('ScheduleRepository Rescheduling SQLite Integration', () => {
     expect(entriesInDb[1].id).toBe('entry-new-2')
     expect(entriesInDb[1].scheduled_start).toBe('2026-12-04T09:00:00')
   })
+
+  it('persists task identity when reallocating a practice session', () => {
+    const taskEntry: ScheduleEntry = {
+      id: 'entry-practice',
+      planId: testPlanId,
+      courseId: testCourseId,
+      lessonId: null,
+      taskId: 'practice-task-1',
+      lessonTitle: 'Practice task',
+      entryType: 'PRACTICE',
+      scheduledStart: '2026-12-04T09:00:00',
+      scheduledEnd: '2026-12-04T09:30:00',
+      estimatedMinutes: 30,
+      actualMinutes: 0,
+      status: 'PLANNED',
+    }
+
+    scheduleRepo.applyReschedulePlan(testPlanId, [taskEntry])
+
+    const savedEntry = sqlite
+      .prepare('SELECT task_id, lesson_id, entry_type FROM schedule_entries WHERE id = ?')
+      .get('entry-practice') as { task_id: string | null; lesson_id: string | null; entry_type: string }
+
+    expect(savedEntry).toEqual({
+      task_id: 'practice-task-1',
+      lesson_id: null,
+      entry_type: 'PRACTICE',
+    })
+  })
 })
