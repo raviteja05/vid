@@ -33,6 +33,7 @@
     "tests/database/**/*",
     "tests/repositories/**/*",
     "tests/filesystem/**/*",
-    "tests/services/**/*"
+    "tests/services/**/*",
+    "tests/media/**/*"
   ]
 }

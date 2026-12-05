@@ -88,3 +88,11 @@
   2. Group and separate resources into dedicated Curriculum (video lessons) and Resources (supplemental materials) tabs.
   3. Non-playable resources are opened via OS default handler (`app:open-external`) with explicit path validation.
 - **Consequences**: Mirrors the intuitive Udemy learning experience while preserving 100% of the user's original directory organization.
+
+---
+
+## ADR-011: Custom Streaming Protocol (`plh-media://`) with HTTP 206 Partial Content
+- **Status**: Accepted
+- **Context**: Local video files must be streamed into the sandboxed renderer with instant seek capability. Chromium video elements require standard byte-range headers (`Range: bytes=start-end`) and HTTP 206 status codes to seek without downloading or buffering the entire video file.
+- **Decision**: Implement a custom privileged protocol `plh-media://` handler using Node `createReadStream({ start, end })` and Web Streams (`Readable.toWeb(stream)`), returning proper `Content-Range`, `Accept-Ranges`, and `Content-Type` headers. Enforce canonical root prefix checking to block directory traversal attacks outside the course root.
+- **Consequences**: Fast hardware-accelerated video seeking in Chromium, minimal memory footprint, and complete isolation from raw filesystem access in renderer code.

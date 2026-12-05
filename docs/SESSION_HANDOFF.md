@@ -1,32 +1,35 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 4 (Course Library, Section Tree, and Navigation Views)
-- **Status**: **Phase 4 Complete**. Ready for Phase 5.
+- **Current Phase**: Phase 5 (Secure Local Video Player, Custom Streaming Protocol, and Progress Persistence)
+- **Status**: **Phase 5 Complete**. Ready for Phase 6.
 
 ---
 
 ## 2. Completed Features & Deliverables
-1. **Curriculum Hierarchy Model & IPC**:
-   - Defined `CourseDetails` and recursive `CourseSectionDetail` types in `src/shared/types/index.ts`.
-   - Defined IPC contract `course:get-details` in `src/shared/contracts/index.ts` and exposed via preload bridge.
-   - Implemented `CourseRepository.getCourseDetails(courseId)` in `src/infrastructure/repositories/courseRepository.ts` aggregating sections, files, lessons, and progress in unified queries.
-   - Implemented `course:get-details` handler in `src/main/ipc/registerIpc.ts`.
-2. **Course Curriculum & Details UI**:
-   - Implemented `src/renderer/src/features/courses/CourseDetailView.tsx`:
-     - Top breadcrumb returning to full course library.
-     - Course header banner displaying title, canonical root directory, lesson count, total duration, and completed lesson count.
-     - Accordion section tree with collapsible/expandable headers, lesson count, section duration, and visual hierarchy for subsections.
-     - Lesson rows with progress checkboxes, titles, relative paths, duration badges, and "Play" buttons routing directly into the video player.
-     - "Resources & Attachments" tab grouping non-video files (.pdf, .docx, code) with category filtering (`DOCUMENT`, `CODE`, `OTHER`) and formatted file sizes.
-     - Native desktop launcher: "Open in OS" button calling `window.api.app.openExternal()` to launch attachments in default system viewers.
-     - Real-time search filter matching lessons, sections, and file attachments across the course.
-     - Rescan button triggering immediate course folder synchronization.
-3. **Course Library Navigation**:
-   - Enhanced `src/renderer/src/features/courses/CoursesView.tsx` with dual mode: grid card view and seamless switching to `CourseDetailView` when a course is selected.
-   - Updated `useNavigationStore` with `viewCourseDetail` and `clearSelectedCourse` actions.
+1. **Custom Media Streaming Protocol (`plh-media://`)**:
+   - `src/main/media/mediaProtocol.ts`:
+     - Registered scheme `plh-media://course/<courseId>/<relativePath>`.
+     - HTTP 206 Partial Content range request streaming with fast seeking support.
+     - Path Traversal Guard: `isPathAuthorized` verifies requested path resides strictly inside the course's canonical root directory, blocking unauthorized traversal attacks with `403 Forbidden`.
+     - Supports video MIME types (`.mp4`, `.webm`, `.m4v`, `.mov`, `.mkv`, `.avi`) and audio MIME types.
+   - Connected `setupMediaProtocol` to Electron initialization in `src/main/bootstrap/app.ts`.
+2. **HTML5 Video Player**:
+   - `src/renderer/src/features/player/PlayerView.tsx`:
+     - Native `<video>` integration streaming from `plh-media://`.
+     - Custom playback controls: Play/Pause, seek bar, time display (`MM:SS`), speed selector (0.5x, 0.75x, 1x, 1.25x, 1.5x, 1.75x, 2x), volume slider, mute, fullscreen.
+     - Previous & Next lesson navigation buttons.
+     - Keyboard shortcuts: Space/K (play/pause), Left/Right arrows & J/L (seek 5s), Up/Down arrows (volume), M (mute), F (fullscreen), N (next), P (previous).
+     - Curriculum sidebar embedded in player with progress checkmarks, lesson duration badges, and instant lesson switching.
+     - Unsupported codec detection with fallback banner offering external launch in default OS player (`app:open-external`).
+3. **Automated Watch Progress Persistence**:
+   - Restores last saved position (`lastPositionSeconds`) upon selecting any lesson.
+   - Flushes watched position and elapsed delta every 5 seconds during active playback.
+   - Immediate flush on pause, seek, lesson change, and application unload.
+   - Records continuous watched intervals in `watch_intervals` to prevent jump-to-end cheating.
+   - Auto-completes lessons and records `completedAt` timestamp when 90% threshold or video end is reached.
 4. **Testing & Verification**:
-   - 58 automated tests passing across 16 test suites covering course details tree building, subsection nesting, progress grouping, search filtering, and external resource opening.
+   - 69 automated tests passing across 18 test suites covering byte range header parsing, path traversal blocking, custom media URL building, player rendering, lesson navigation, and playback speed adjustment.
    - Typechecking (`npm run typecheck`) passing with 0 errors.
    - Production bundle build (`npm run build`) succeeded.
    - Electron bootstrap launch verified (`npx electron . --test-launch`).
@@ -34,43 +37,42 @@
 ---
 
 ## 3. Files Created / Modified
-- `src/shared/types/index.ts`
+- `src/main/media/mediaProtocol.ts`
+- `src/main/bootstrap/app.ts`
 - `src/shared/contracts/index.ts`
-- `src/preload/api.ts`
-- `src/infrastructure/repositories/courseRepository.ts`
-- `src/main/ipc/registerIpc.ts`
-- `src/renderer/src/stores/navigationStore.ts`
+- `src/renderer/src/features/player/PlayerView.tsx`
 - `src/renderer/src/features/courses/CourseDetailView.tsx`
-- `src/renderer/src/features/courses/CoursesView.tsx`
-- `tests/repositories/courseDetails.test.ts`
-- `tests/components/CourseDetailView.test.tsx`
+- `tests/media/mediaProtocol.test.ts`
+- `tests/components/PlayerView.test.tsx`
+- `tsconfig.node.json`
 - `docs/DECISIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/KNOWN_ISSUES.md`, `docs/SESSION_HANDOFF.md`
 
 ---
 
 ## 4. Test Results & Verification
 - **Typecheck**: `npm run typecheck` -> 0 errors.
-- **Unit & Integration Tests**: `npm run test` -> 16 test suites, 58 passed, 0 failed.
-- **Production Build**: `npm run build` -> SSR main bundle (77.2 kB), preload bundle, renderer bundle (330.6 kB) generated.
-- **Electron Bootstrap Launch**: `npx electron . --test-launch` -> Database verified, main process ready, clean exit.
+- **Unit & Integration Tests**: `npm run test` -> 18 test suites, 69 passed, 0 failed.
+- **Production Build**: `npm run build` -> SSR main bundle (81.8 kB), preload bundle, renderer bundle (350.2 kB) generated.
+- **Electron Bootstrap Launch**: `npx electron . --test-launch` -> Database verified, protocol registered, clean exit.
 
 ---
 
-## 5. Next Recommended Milestone: Phase 5
-- **Next Phase**: **Phase 5: Secure local video player, custom streaming protocol, and progress persistence**.
+## 5. Next Recommended Milestone: Phase 6
+- **Next Phase**: **Phase 6: Course/section/overall progress metrics and continue learning dashboard**.
 - **Continuation Instructions**:
   1. Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, and this handoff document.
-  2. Implement custom streaming protocol (`plh-media://`) in `src/main/media/mediaProtocol.ts` with HTTP 206 Partial Content range seeking and path traversal guards.
-  3. Register protocol in `src/main/bootstrap/app.ts`.
-  4. Build video player in `src/renderer/src/features/player/PlayerView.tsx`:
-     - Play/pause, seek, volume, fullscreen, playback speeds (0.5x to 2x).
-     - Keyboard shortcuts (Space, Arrow keys, M, F).
-     - Previous / Next lesson navigation.
-     - Curriculum sidebar for fast lesson switching.
-  5. Implement debounced progress persistence:
-     - Save position every ~5 seconds during playback.
-     - Save on pause, seek, lesson change, and app close.
-     - Track watched intervals in `watch_intervals` to prevent jump-to-end cheating.
-     - Auto-complete when reaching 90% threshold.
-  6. Add tests for media protocol streaming, range request parsing, and player progress debouncing.
+  2. Implement domain progress calculator in `src/domain/progress/progressCalculator.ts`:
+     - Duration-weighted progress for video lessons.
+     - Section-level and course-level progress calculation.
+     - Library-wide total watch hours, completed lesson count, and completion percentage.
+  3. Implement "Continue Learning" widget on Dashboard:
+     - Query most recently watched course and lesson.
+     - One-click resume launching the player at exact last saved position.
+  4. Implement live Dashboard metrics:
+     - Active Courses count.
+     - Total Learning Hours (summed from `lesson_progress.watched_seconds`).
+     - Completed Lessons count.
+     - Overall Library Completion percentage.
+  5. Implement Recent Activity timeline showing recently watched lessons.
+  6. Add unit & integration tests for duration-weighted progress calculations and dashboard queries.
   7. Run `npm run typecheck`, `npm run test`, and `npm run build`.

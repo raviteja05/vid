@@ -8,7 +8,7 @@
 | **Phase 2** | SQLite schema, migrations, and Drizzle repositories | **COMPLETED** |
 | **Phase 3** | Folder import engine and recursive filesystem indexing | **COMPLETED** |
 | **Phase 4** | Course library, section tree, and navigation views | **COMPLETED** |
-| **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | Pending |
+| **Phase 5** | Secure local video player, custom streaming protocol, and progress persistence | **COMPLETED** |
 | **Phase 6** | Course/section/overall progress metrics and continue learning dashboard | Pending |
 | **Phase 7** | Study availability rules and calendar timetable views | Pending |
 | **Phase 8** | Deterministic scheduling engine, feasibility, and ahead/behind tracking | Pending |
@@ -82,21 +82,38 @@
 
 ---
 
-## Next Milestone: Phase 5
-- **Objective**: Secure local video player, custom streaming protocol, and progress persistence.
+## Phase 5 Detail (Completed)
+- [x] Implemented custom privileged media streaming protocol (`plh-media://`) in `src/main/media/mediaProtocol.ts`.
+- [x] Implemented HTTP 206 Partial Content range request streaming with fast seeking support.
+- [x] Implemented strict path authorization guard (`isPathAuthorized`) preventing directory traversal attacks outside authorized course roots.
+- [x] Registered `plh-media://` protocol in `src/main/bootstrap/app.ts` on application startup.
+- [x] Defined universal `buildMediaUrl` in `src/shared/contracts/index.ts`.
+- [x] Built HTML5 video player in `src/renderer/src/features/player/PlayerView.tsx`:
+  - Custom UI controls: play/pause, seek slider, time elapsed/duration, speed selector (0.5x to 2x), volume slider, mute, fullscreen.
+  - Previous and Next lesson navigation buttons.
+  - Full keyboard shortcuts: Space/K (play/pause), ArrowLeft/J (seek -5s), ArrowRight/L (seek +5s), ArrowUp/Down (volume), M (mute), F (fullscreen), N (next), P (previous).
+  - Curriculum navigation sidebar inside player allowing instant lesson switching.
+- [x] Automatic progress persistence:
+  - Flushes progress periodically every 5 seconds during active playback.
+  - Flushes on pause, seek, lesson change, and window unload.
+  - Saves continuous watched intervals in `watch_intervals` to prevent jump-to-end cheating.
+  - Marks lesson completed when 90% threshold or video end is reached.
+  - Restores last saved watch position on lesson open.
+- [x] Unsupported codec detection with OS default player fallback button (`app:open-external`).
+- [x] Added automated unit and integration tests for media protocol range parsing, traversal security, and player component (69 tests passing).
+
+---
+
+## Next Milestone: Phase 6
+- **Objective**: Course/section/overall progress metrics and continue learning dashboard.
 - **Scope**:
-  - Implement custom privileged media protocol (`plh-media://`) in `src/main/media/mediaProtocol.ts` with HTTP 206 Partial Content range seeking.
-  - Enforce path authorization ensuring media requests only resolve to authorized files within registered imported course roots (traversal protection).
-  - Implement full-featured video player component in `src/renderer/src/features/player/PlayerView.tsx`:
-    - Play/pause, seek bar, time display, volume, mute, fullscreen.
-    - Playback speeds: 0.5x, 0.75x, 1x, 1.25x, 1.5x, 1.75x, 2x.
-    - Previous and Next lesson navigation.
-    - Keyboard shortcuts (Space for play/pause, Left/Right arrows for seek 5s, M for mute, F for fullscreen).
-    - Curriculum navigation sidebar inside player.
-  - Automatic progress persistence:
-    - Periodic position persistence every ~5 seconds during active playback.
-    - Immediate save on pause, seek, lesson change, and app close.
-    - Watched intervals tracking (`watch_intervals`) preventing jump-to-end cheating.
-    - Configurable completion threshold (90% duration watched).
-  - Error detection for unsupported codecs with external OS player fallback button.
-  - Add integration tests for media protocol streaming, range parsing, and player progress debouncing.
+  - Implement comprehensive multi-level progress engine in `src/domain/progress/progressCalculator.ts`:
+    - Duration-weighted progress calculation for video lessons.
+    - Section-level and course-level progress aggregation.
+    - Overall library-wide progress and learning hours summation.
+  - Implement "Continue Learning" widget on Dashboard:
+    - Queries the most recently watched course and lesson.
+    - Displays progress bar and quick resume button restoring exact second.
+  - Implement Dashboard metrics cards: Active Courses, Total Learning Hours, Completed Lessons, Overall Progress.
+  - Implement Recent Activity timeline showing recently studied lessons with timestamps.
+  - Add integration tests for multi-level progress calculations and dashboard queries.

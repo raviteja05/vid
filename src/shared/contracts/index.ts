@@ -71,3 +71,8 @@ export interface WindowApi {
     saveProgress: (input: SaveLessonProgressInput) => Promise<ApiResponse<LessonProgress>>
   }
 }
+
+export function buildMediaUrl(courseId: string, relativePath: string): string {
+  const cleanPath = relativePath.replace(/\\/g, '/')
+  return `plh-media://course/${courseId}/${encodeURIComponent(cleanPath)}`
+}

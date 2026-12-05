@@ -2,6 +2,8 @@ import { app, protocol, BrowserWindow } from 'electron'
 import { createMainWindow } from '../windows/mainWindow'
 import { registerIpcHandlers } from '../ipc/registerIpc'
 import { initDatabase, runMigrations } from '../database'
+import { CourseRepository } from '../../infrastructure/repositories/courseRepository'
+import { setupMediaProtocol } from '../media/mediaProtocol'
 import { logger } from '../services/logger'
 
 // Register custom protocol privileges early before ready
@@ -43,6 +45,10 @@ export async function bootstrapApp(): Promise<void> {
   // Initialize SQLite database and run migrations
   const { rawDb, db } = initDatabase()
   runMigrations(rawDb)
+
+  // Register custom media streaming protocol with path traversal validation
+  const courseRepo = new CourseRepository(db)
+  setupMediaProtocol(courseRepo)
 
   // Register IPC handlers with database repositories
   registerIpcHandlers(db)

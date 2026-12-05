@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -67,6 +67,14 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
     }))
   }
 
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+    }
+  }, [])
+
   const handleOpenExternal = async (fileRelPath: string) => {
     if (!details) return
     const sep = details.course.rootPath.includes('\\') ? '\\' : '/'
@@ -76,7 +84,8 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
       const res = await window.api.app.openExternal(fullPath)
       if (res.success) {
         setActionNotification(`Opened "${fileRelPath}" in system default viewer`)
-        setTimeout(() => setActionNotification(null), 3000)
+        if (timeoutRef.current) clearTimeout(timeoutRef.current)
+        timeoutRef.current = setTimeout(() => setActionNotification(null), 3000)
       } else {
         setActionNotification(`Failed to open file: ${res.error?.message}`)
       }
