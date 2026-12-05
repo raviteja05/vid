@@ -1,0 +1,61 @@
+# Personal Learning Hub - Architectural Decisions (ADR)
+
+## ADR-001: Desktop Framework and Build Tooling
+- **Status**: Accepted
+- **Context**: The application requires cross-platform desktop capabilities (primary target Windows), hardware-accelerated video playback, safe local filesystem indexing, and high-performance offline persistence.
+- **Decision**: Use **Electron 33**, **React 18**, **TypeScript**, and **electron-vite** with Tailwind CSS.
+- **Consequences**: Provides rapid developer feedback via HMR, native Chromium media pipeline, mature packaging with Electron Builder, and type safety across main, preload, and renderer layers.
+
+---
+
+## ADR-002: Modular Monolith and Strict Layer Boundaries
+- **Status**: Accepted
+- **Context**: Multi-session agent development can degrade into tangled dependencies if components directly perform filesystem or database operations.
+- **Decision**: Enforce a modular monolith:
+  - `src/shared`: Contracts, types, and Zod schemas.
+  - `src/domain`: Pure TypeScript business logic (progress calculations, deterministic scheduler).
+  - `src/infrastructure`: SQLite repositories, migrations, and custom streaming handlers.
+  - `src/main`: Electron process, window management, security guards, and IPC dispatch.
+  - `src/preload`: Secure bridge exposing `window.api`.
+  - `src/renderer`: React UI views and Zustand stores.
+- **Consequences**: Renderer is strictly sandboxed. Business logic remains testable in Vitest without mocking Electron or DOM.
+
+---
+
+## ADR-003: Authoritative Persistence via SQLite (Drizzle ORM)
+- **Status**: Accepted
+- **Context**: The application must manage hundreds of courses, tens of thousands of files, detailed watch intervals, and complex scheduling relationships. Storing metadata in JSON files alongside user course folders is fragile and pollutes user directories.
+- **Decision**: Store all metadata centrally in SQLite within Electron's `userData` directory, utilizing Write-Ahead Logging (WAL) and foreign keys, managed via Drizzle ORM.
+- **Consequences**: Atomic transactions protect against corruption during power cuts or crashes; complex queries (learning debt, progress summaries) execute with millisecond latency via indexes. User directories remain 100% untouched.
+
+---
+
+## ADR-004: Custom Streaming Protocol (`plh-media://`) for Media Access
+- **Status**: Accepted
+- **Context**: Direct `file://` URLs in Electron create significant security risks (renderer path traversal, cross-origin restrictions, full filesystem exposure). Loading multi-gigabyte video files into memory as Blobs causes memory exhaustion.
+- **Decision**: Register a custom privileged protocol `plh-media://` in the main process that parses incoming URLs, validates that the relative path exists within an authorized imported course root, and streams file chunks with standard HTTP 206 Partial Content range support.
+- **Consequences**: Seamless seeking in standard `<video>` HTML elements with bounded memory usage and complete immunity to path traversal attacks outside imported course folders.
+
+---
+
+## ADR-005: Duration-Weighted Watch Progress & Watched Interval Tracking
+- **Status**: Accepted
+- **Context**: Simple lesson-count completion percentage distorts course progress (e.g. a 2-minute intro lesson counts the same as a 90-minute deep dive). Furthermore, jumping to the end of a video could mistakenly mark a lesson completed.
+- **Decision**: Calculate course progress using duration weighting for playable video lessons. Track continuous intervals watched (`watch_intervals`) and only mark completion when cumulative unique watched duration reaches the configurable threshold (default 90%).
+- **Consequences**: Accurate, honest learning metrics resistant to accidental seeking.
+
+---
+
+## ADR-006: Deterministic, Pure TypeScript Scheduling Engine
+- **Status**: Accepted
+- **Context**: Calendar scheduling and automatic rescheduling must adapt to missed sessions, changed target dates, and variable weekday study availability without non-deterministic side effects or UI coupling.
+- **Decision**: Implement the scheduling engine in `src/domain/scheduling/` as a pure TypeScript function that takes immutable inputs (tasks, availability budget, commitments) and returns a validated schedule with feasibility metrics and shortfall explanations.
+- **Consequences**: Highly testable in Vitest with fast unit tests and reproducible results across time zones.
+
+---
+
+## ADR-007: Idempotent XP and Reward System
+- **Status**: Accepted
+- **Context**: Restarts, resyncs, or recalculations must never award duplicate XP, inflate levels, or delete earned rewards on missed days.
+- **Decision**: All reward events require a unique `source_event_id` enforced by a database UNIQUE constraint.
+- **Consequences**: Guaranteed idempotency and integrity of user gamification achievements.

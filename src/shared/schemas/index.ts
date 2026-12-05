@@ -1,0 +1,53 @@
+import { z } from 'zod'
+
+export const ImportCourseSchema = z.object({
+  folderPath: z.string().min(1, 'Course folder path is required'),
+})
+
+export type ImportCourseInput = z.infer<typeof ImportCourseSchema>
+
+export const RescanCourseSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+})
+
+export type RescanCourseInput = z.infer<typeof RescanCourseSchema>
+
+export const RelocateCourseSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+  newRootPath: z.string().min(1, 'New course root path is required'),
+})
+
+export type RelocateCourseInput = z.infer<typeof RelocateCourseSchema>
+
+export const SaveLessonProgressSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+  lessonId: z.string().uuid('Invalid lesson ID format'),
+  lastPositionSeconds: z.number().min(0, 'Position must be non-negative'),
+  watchedDeltaSeconds: z.number().min(0, 'Watched delta must be non-negative'),
+  interval: z
+    .object({
+      startSeconds: z.number().min(0),
+      endSeconds: z.number().min(0),
+    })
+    .optional(),
+  completed: z.boolean().optional(),
+})
+
+export type SaveLessonProgressInput = z.infer<typeof SaveLessonProgressSchema>
+
+export const OpenExternalFileSchema = z.object({
+  filePath: z.string().min(1, 'File path is required'),
+})
+
+export type OpenExternalFileInput = z.infer<typeof OpenExternalFileSchema>
+
+export const AppSettingsSchema = z.object({
+  theme: z.enum(['light', 'dark', 'system']).default('dark'),
+  defaultPlaybackSpeed: z.number().min(0.25).max(3.0).default(1.0),
+  completionThresholdPercentage: z.number().min(50).max(100).default(90),
+  dailyGoalMinutes: z.number().min(5).max(720).default(60),
+  autoRescanIntervalMinutes: z.number().min(0).max(1440).default(60),
+  customMediaProtocolsEnabled: z.boolean().default(true),
+})
+
+export type AppSettingsInput = z.infer<typeof AppSettingsSchema>

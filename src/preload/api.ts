@@ -1,0 +1,63 @@
+import { ipcRenderer } from 'electron'
+import { IPC_CHANNELS, type ApiResponse, type WindowApi } from '../shared/contracts'
+import type {
+  AppSettingsInput,
+  ImportCourseInput,
+  RelocateCourseInput,
+  RescanCourseInput,
+  SaveLessonProgressInput,
+} from '../shared/schemas'
+import type {
+  AppSettings,
+  Course,
+  LessonProgress,
+  SystemInfo,
+} from '../shared/types'
+
+export const api: WindowApi = {
+  app: {
+    getInfo: (): Promise<ApiResponse<SystemInfo>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.GET_INFO)
+    },
+    selectDirectory: (): Promise<ApiResponse<string | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.SELECT_DIRECTORY)
+    },
+    openExternal: (filePath: string): Promise<ApiResponse<void>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.OPEN_EXTERNAL, { filePath })
+    },
+    getSettings: (): Promise<ApiResponse<AppSettings>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.GET_SETTINGS)
+    },
+    updateSettings: (settings: AppSettingsInput): Promise<ApiResponse<AppSettings>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.UPDATE_SETTINGS, settings)
+    },
+  },
+  course: {
+    importCourse: (input: ImportCourseInput): Promise<ApiResponse<Course>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.IMPORT, input)
+    },
+    listCourses: (): Promise<ApiResponse<Course[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.LIST)
+    },
+    getCourse: (courseId: string): Promise<ApiResponse<Course | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.GET_BY_ID, courseId)
+    },
+    rescanCourse: (input: RescanCourseInput): Promise<ApiResponse<Course>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RESCAN, input)
+    },
+    deleteCourse: (courseId: string): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.DELETE, courseId)
+    },
+    relocateCourse: (input: RelocateCourseInput): Promise<ApiResponse<Course>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RELOCATE, input)
+    },
+  },
+  lesson: {
+    getProgress: (lessonId: string): Promise<ApiResponse<LessonProgress | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.LESSON.GET_PROGRESS, lessonId)
+    },
+    saveProgress: (input: SaveLessonProgressInput): Promise<ApiResponse<LessonProgress>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.LESSON.SAVE_PROGRESS, input)
+    },
+  },
+}

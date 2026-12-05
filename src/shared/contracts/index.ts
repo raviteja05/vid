@@ -1,0 +1,70 @@
+import type {
+  AppSettings,
+  Course,
+  LessonProgress,
+  SystemInfo,
+} from '../types'
+import type {
+  AppSettingsInput,
+  ImportCourseInput,
+  RelocateCourseInput,
+  RescanCourseInput,
+  SaveLessonProgressInput,
+} from '../schemas'
+
+export const IPC_CHANNELS = {
+  APP: {
+    GET_INFO: 'app:get-info',
+    SELECT_DIRECTORY: 'app:select-directory',
+    OPEN_EXTERNAL: 'app:open-external',
+    GET_SETTINGS: 'app:get-settings',
+    UPDATE_SETTINGS: 'app:update-settings',
+  },
+  COURSE: {
+    IMPORT: 'course:import',
+    LIST: 'course:list',
+    GET_BY_ID: 'course:get-by-id',
+    RESCAN: 'course:rescan',
+    DELETE: 'course:delete',
+    RELOCATE: 'course:relocate',
+  },
+  LESSON: {
+    GET_PROGRESS: 'lesson:get-progress',
+    SAVE_PROGRESS: 'lesson:save-progress',
+  },
+  MEDIA: {
+    GET_RESOLVED_PATH: 'media:get-resolved-path',
+  },
+} as const
+
+export interface ApiResponse<T> {
+  success: boolean
+  data?: T
+  error?: {
+    code: string
+    message: string
+    details?: unknown
+  }
+}
+
+export interface WindowApi {
+  app: {
+    getInfo: () => Promise<ApiResponse<SystemInfo>>
+    selectDirectory: () => Promise<ApiResponse<string | null>>
+    openExternal: (filePath: string) => Promise<ApiResponse<void>>
+    getSettings: () => Promise<ApiResponse<AppSettings>>
+    updateSettings: (settings: AppSettingsInput) => Promise<ApiResponse<AppSettings>>
+  }
+  course: {
+    importCourse: (input: ImportCourseInput) => Promise<ApiResponse<Course>>
+    listCourses: () => Promise<ApiResponse<Course[]>>
+    getCourse: (courseId: string) => Promise<ApiResponse<Course | null>>
+    rescanCourse: (input: RescanCourseInput) => Promise<ApiResponse<Course>>
+    deleteCourse: (courseId: string) => Promise<ApiResponse<boolean>>
+    relocateCourse: (input: RelocateCourseInput) => Promise<ApiResponse<Course>>
+  }
+  lesson: {
+    getProgress: (lessonId: string) => Promise<ApiResponse<LessonProgress | null>>
+    saveProgress: (input: SaveLessonProgressInput) => Promise<ApiResponse<LessonProgress>>
+  }
+}

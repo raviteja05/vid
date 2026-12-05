@@ -1,0 +1,127 @@
+export type FileCategory = 'VIDEO' | 'DOCUMENT' | 'CODE' | 'OTHER'
+
+export type CourseStatus = 'READY' | 'INDEXING' | 'ERROR' | 'MISSING'
+
+export interface Course {
+  id: string
+  title: string
+  rootPath: string
+  description?: string
+  totalDurationSeconds: number
+  totalLessons: number
+  completedLessons: number
+  createdAt: string
+  updatedAt: string
+  lastScannedAt: string
+  status: CourseStatus
+}
+
+export interface CourseSection {
+  id: string
+  courseId: string
+  parentSectionId?: string | null
+  name: string
+  relativePath: string
+  sortOrder: number
+}
+
+export interface CourseFile {
+  id: string
+  courseId: string
+  sectionId?: string | null
+  relativePath: string
+  fileName: string
+  fileType: FileCategory
+  fileSize: number
+  modifiedAt: string
+  fingerprint?: string
+  availabilityStatus: 'AVAILABLE' | 'MISSING'
+}
+
+export interface Lesson {
+  id: string
+  courseId: string
+  fileId: string
+  title: string
+  durationSeconds: number
+  sortOrder: number
+  isPlayable: boolean
+  relativePath: string
+}
+
+export interface LessonProgress {
+  lessonId: string
+  courseId: string
+  lastPositionSeconds: number
+  watchedSeconds: number
+  completionPercentage: number
+  completed: boolean
+  completedAt?: string | null
+  lastWatchedAt: string
+}
+
+export interface WatchInterval {
+  id: string
+  lessonId: string
+  startSeconds: number
+  endSeconds: number
+}
+
+export interface LearningSession {
+  id: string
+  courseId: string
+  lessonId: string
+  startedAt: string
+  endedAt?: string
+  activeSeconds: number
+}
+
+export interface PracticeTask {
+  id: string
+  courseId: string
+  title: string
+  description?: string
+  estimatedMinutes: number
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+}
+
+export interface Assignment {
+  id: string
+  courseId: string
+  title: string
+  description?: string
+  dueDate?: string
+  estimatedMinutes: number
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'
+}
+
+export interface Reward {
+  id: string
+  rewardType: string
+  points: number
+  createdAt: string
+  sourceEventId: string
+}
+
+export interface LearningStreak {
+  currentStreakDays: number
+  longestStreakDays: number
+  lastActivityDate: string
+}
+
+export interface AppSettings {
+  theme: 'light' | 'dark' | 'system'
+  defaultPlaybackSpeed: number
+  completionThresholdPercentage: number
+  dailyGoalMinutes: number
+  autoRescanIntervalMinutes: number
+  customMediaProtocolsEnabled: boolean
+}
+
+export interface SystemInfo {
+  version: string
+  electronVersion: string
+  nodeVersion: string
+  platform: string
+  userDataPath: string
+}
