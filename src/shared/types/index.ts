@@ -97,20 +97,46 @@ export interface LearningSession {
 export interface PracticeTask {
   id: string
   courseId: string
+  courseTitle?: string
+  sectionId?: string | null
   title: string
-  description?: string
+  description?: string | null
   estimatedMinutes: number
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+  createdAt: string
+}
+
+export interface AssignmentProgress {
+  id?: string
+  assignmentId: string
+  spentMinutes: number
+  notes?: string | null
+  updatedAt?: string | null
 }
 
 export interface Assignment {
   id: string
   courseId: string
+  courseTitle?: string
   title: string
-  description?: string
-  dueDate?: string
+  description?: string | null
+  dueDate?: string | null
   estimatedMinutes: number
   status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'
+  completedAt?: string | null
+  createdAt: string
+  progress?: AssignmentProgress | null
+}
+
+export interface WorkloadEstimate {
+  videoMinutes: number
+  playbackSpeed: number
+  viewingMinutes: number
+  notesMinutes: number
+  revisionMinutes: number
+  practiceMinutes: number
+  totalWorkloadMinutes: number
+  totalWorkloadHours: number
 }
 
 export interface Reward {
@@ -259,6 +285,23 @@ export interface SchedulePlanStatus {
   isFeasible: boolean
   projectedCompletionDate: string
 }
+
+export type RescheduleStrategy = 'AUTO_REALLOCATE' | 'EXTEND_DEADLINE' | 'INCREASE_CAPACITY'
+
+export interface ReschedulePreview {
+  planId: string
+  strategy: RescheduleStrategy
+  learningDebtMinutes: number
+  learningDebtHours: number
+  missedSessionsCount: number
+  reallocatedSessionsCount: number
+  originalTargetDate?: string | null
+  newTargetDate?: string | null
+  requiredExtraDailyMinutes?: number
+  updatedEntries: ScheduleEntry[]
+  explanation: string
+}
+
 
 
 

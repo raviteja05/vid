@@ -101,3 +101,81 @@ export const GetPlanStatusSchema = z
 
 export type GetPlanStatusInput = z.infer<typeof GetPlanStatusSchema>
 
+// ==========================================
+// Phase 9: Practice & Assignment Schemas
+// ==========================================
+
+export const CreateAssignmentSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+  title: z.string().min(1, 'Assignment title is required').max(200),
+  description: z.string().optional().nullable(),
+  dueDate: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(1).max(1440).default(60),
+})
+
+export type CreateAssignmentInput = z.infer<typeof CreateAssignmentSchema>
+
+export const UpdateAssignmentSchema = z.object({
+  id: z.string().uuid('Invalid assignment ID format'),
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().optional().nullable(),
+  dueDate: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(1).max(1440).optional(),
+  status: z.enum(['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'OVERDUE']).optional(),
+  spentMinutes: z.number().int().min(0).optional(),
+  notes: z.string().optional().nullable(),
+})
+
+export type UpdateAssignmentInput = z.infer<typeof UpdateAssignmentSchema>
+
+export const DeleteTaskSchema = z.object({
+  id: z.string().uuid('Invalid ID format'),
+})
+
+export type DeleteTaskInput = z.infer<typeof DeleteTaskSchema>
+
+export const CreatePracticeTaskSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+  sectionId: z.string().uuid('Invalid section ID format').optional().nullable(),
+  title: z.string().min(1, 'Practice task title is required').max(200),
+  description: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(1).max(1440).default(30),
+})
+
+export type CreatePracticeTaskInput = z.infer<typeof CreatePracticeTaskSchema>
+
+export const UpdatePracticeTaskSchema = z.object({
+  id: z.string().uuid('Invalid task ID format'),
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().optional().nullable(),
+  estimatedMinutes: z.number().int().min(1).max(1440).optional(),
+  status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED']).optional(),
+})
+
+export type UpdatePracticeTaskInput = z.infer<typeof UpdatePracticeTaskSchema>
+
+export const CalculateWorkloadSchema = z.object({
+  videoMinutes: z.number().min(0),
+  playbackSpeed: z.number().min(0.25).max(4.0).default(1.0),
+  notesMinutes: z.number().min(0).default(0),
+  revisionMinutes: z.number().min(0).default(0),
+  practiceMinutes: z.number().min(0).default(0),
+})
+
+export type CalculateWorkloadInput = z.infer<typeof CalculateWorkloadSchema>
+
+// ==========================================
+// Phase 10: Rescheduling Schemas
+// ==========================================
+
+export const ReschedulePlanSchema = z.object({
+  planId: z.string().uuid('Invalid plan ID format'),
+  strategy: z.enum(['AUTO_REALLOCATE', 'EXTEND_DEADLINE', 'INCREASE_CAPACITY']),
+  newTargetDate: z.string().optional().nullable(),
+  additionalDailyMinutes: z.number().int().min(0).max(720).optional(),
+})
+
+export type ReschedulePlanInput = z.infer<typeof ReschedulePlanSchema>
+
+
+

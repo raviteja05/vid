@@ -213,11 +213,78 @@
 
 ---
 
-## Next Milestone: Phase 9
-- **Objective**: Practice task and assignment workflow, submission simulation, and milestone progress.
+## Phase 9 Detail (Completed)
+- [x] Workload estimation and practice domain models in `src/domain/practice/workload.ts`:
+  - `calculateWorkload`: calculates viewing estimate (`videoMinutes / playbackSpeed`), note-taking buffer, revision buffer, practice time, and honest total study workload in minutes and hours.
+  - `resolveAssignmentStatus`: determines assignment status based on `dueDate`, reference date, and completion status (flags `OVERDUE` dynamically for uncompleted past due dates).
+  - `shouldInsertPracticeCheckpoint`: milestone interval helper for lesson counts and study hours.
+  - Re-exported via `src/domain/practice/index.ts`.
+- [x] Shared validation schemas, types, and IPC contracts:
+  - `src/shared/schemas/index.ts`: added `CreateAssignmentSchema`, `UpdateAssignmentSchema`, `CreatePracticeTaskSchema`, `UpdatePracticeTaskSchema`, `DeleteTaskSchema`, `CalculateWorkloadSchema`.
+  - `src/shared/types/index.ts`: defined `Assignment`, `PracticeTask`, `AssignmentProgress`, `WorkloadEstimate`.
+  - `src/shared/contracts/index.ts`: added `IPC_CHANNELS.PRACTICE`: `list-tasks`, `create-task`, `update-task`, `delete-task`, `list-assignments`, `create-assignment`, `update-assignment`, `delete-assignment`, `calculate-workload`.
+  - Implemented `WindowApi.practice` in `src/preload/api.ts`.
+- [x] Practice repository implementation in `src/infrastructure/repositories/practiceRepository.ts`:
+  - CRUD operations for `practice_tasks`, `assignments`, and `assignment_progress` in SQLite.
+  - Dynamic evaluation and auto-flagging of `OVERDUE` status for assignments past due date.
+  - Course joins to supply course titles for practice tasks and assignments.
+  - Re-exported via `src/infrastructure/repositories/index.ts`.
+- [x] IPC Handlers registered in `src/main/ipc/registerIpc.ts` for all practice and assignment operations with Zod validation.
+- [x] UI implementation in `src/renderer/src/features/practice/PracticeView.tsx`:
+  - Summary metric cards for Pending, In Progress, Completed, and Overdue tasks.
+  - Live Workload Calculator Widget with speed adjustment (1.0x to 2.0x), note buffer, revision time, and practice minutes.
+  - Filter by course dropdown and tab switcher between Assignments and Practice Tasks.
+  - Creation modal for new assignments (with due date, estimated minutes, description) and practice tasks.
+  - Task and assignment cards with status toggle ("Complete" / "Reopen"), duration badges, course badges, and deletion actions.
+- [x] Automated test suites:
+  - `tests/domain/workload.test.ts` (9 tests): verified workload formula, playback speed adjustments, assignment overdue status calculation, and practice checkpoints.
+  - `tests/repositories/practiceRepository.test.ts` (2 tests): verified SQLite CRUD, status transitions, progress notes, and overdue status evaluation.
+  - `tests/components/PracticeView.test.tsx` (4 tests): verified rendering summary metrics, calculator preview, tab switching, modal creation, and completion toggle.
+- [x] Full validation: 0 typecheck errors, production build clean, all tests passing.
+
+---
+
+## Phase 10 Detail (Completed)
+- [x] Pure TypeScript rescheduling engine in `src/domain/scheduling/rescheduler.ts`:
+  - Preserves completed historical sessions prior to reference date.
+  - Detects past missed or partial sessions (`scheduledStart < today` and not completed).
+  - Calculates exact learning debt in minutes and hours.
+  - Strategies:
+    - `AUTO_REALLOCATE`: reallocates missed lessons into future active study days starting from today without overloading daily capacity budget.
+    - `EXTEND_DEADLINE`: shifts target completion date outwards to comfortably accommodate missed sessions at current daily pace.
+    - `INCREASE_CAPACITY`: calculates required extra daily study minutes to maintain deadline or applies custom extra daily minutes.
+  - Re-exported via `src/domain/scheduling/index.ts`.
+- [x] Shared validation schemas, types, and IPC contracts:
+  - `src/shared/schemas/index.ts`: added `ReschedulePlanSchema`.
+  - `src/shared/types/index.ts`: defined `RescheduleStrategy`, `ReschedulePreview`.
+  - `src/shared/contracts/index.ts`: added `IPC_CHANNELS.CALENDAR.PREVIEW_RESCHEDULE`, `APPLY_RESCHEDULE`, and typed `WindowApi.calendar` methods.
+  - Implemented `previewReschedule` and `applyReschedule` in `src/preload/api.ts`.
+- [x] Schedule repository enhancement in `src/infrastructure/repositories/scheduleRepository.ts`:
+  - Added `applyReschedulePlan(planId, updatedEntries, newTargetDate)` executing atomically inside a SQLite transaction.
+  - Replaces active plan entries and updates target date if extended.
+- [x] IPC Handlers registered in `src/main/ipc/registerIpc.ts` for preview and apply reschedule channels.
+- [x] Interactive UI Integration:
+  - `src/renderer/src/features/calendar/RescheduleDialog.tsx`:
+    - Modal showing exact learning debt callout.
+    - Strategy selector (Auto Reallocate, Extend Deadline, Increase Daily Capacity with custom minutes).
+    - Plan impact preview explaining adjustments, reallocated sessions count, new deadline, and required extra daily pace.
+    - "Apply Reschedule" button committing updates atomically and refreshing timetable immediately.
+  - `src/renderer/src/features/calendar/CalendarView.tsx`:
+    - Displays "Reschedule" button next to "Behind: Xm Debt" badge when learning debt exists.
+  - `src/renderer/src/features/dashboard/DashboardView.tsx`:
+    - Displays prominent Learning Debt warning banner when active plan is behind, linking directly to Calendar Rescheduler.
+- [x] Automated test suites:
+  - `tests/domain/rescheduler.test.ts` (4 tests): verifies missed session detection, learning debt calculation, auto-reallocation without overload, deadline extension, and capacity boost.
+  - `tests/repositories/rescheduling.test.ts` (1 test): verifies atomic SQLite reschedule transaction and target date update.
+  - `tests/components/RescheduleDialog.test.tsx` (2 tests): verifies dialog rendering, strategy selection, impact preview, and reschedule application.
+- [x] Full validation: 160 passing tests across 33 test suites, 0 typecheck errors, clean production bundle, and clean test-mode Electron launch.
+
+---
+
+## Next Milestone: Phase 11
+- **Objective**: Analytics, Learning Streaks, Heatmap, and Gamification XP / Level System.
 - **Scope**:
-  - Implement practice tasks and assignments domain logic and schemas.
-  - Add task tracking repository and IPC channels for creating, updating, and completing practice tasks and assignments.
-  - Support assignment milestone deadlines integrated into calendar scheduling.
-  - Build UI views for Practice & Assignments feature tab.
-  - Add unit and integration tests for practice task persistence and UI workflows.
+  - Implement streak tracking and activity heatmaps domain logic.
+  - Complete Analytics and Achievements views.
+  - Ensure idempotent XP reward grants and persistent level progressions.
+

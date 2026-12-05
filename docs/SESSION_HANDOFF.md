@@ -1,91 +1,104 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 8 (Deterministic scheduling engine, feasibility, and ahead/behind tracking)
-- **Status**: **Phase 8 Complete**. Ready for Phase 9.
+- **Current Phase**: Phase 9 & Phase 10
+- **Status**: **Phase 9 and Phase 10 Complete**. Ready for Phase 11.
 
 ---
 
 ## 2. Completed Features & Deliverables
-1. **Pure TypeScript Deterministic Scheduling Engine**:
-   - `src/domain/scheduling/scheduler.ts`:
-     - Zero UI / Electron dependencies; 100% deterministic and reproducible.
-     - `calculateLessonEstimatedMinutes`: Evaluates lesson duration with optional buffer percentage (e.g. 10%) and minimum 1-minute floor.
-     - `analyzeFeasibility`: Simulates daily study capacity sequentially against active weekly rules, compares required material duration with available study capacity before target deadlines, calculates shortfall minutes/hours, computes daily study pace needed, and projects realistic earliest completion dates.
-     - `generateSchedule`: Maps lessons into study days without exceeding daily capacity; gracefully splits sessions when lessons exceed available daily capacity or `maxSessionMinutes`; skips rest days and 0-minute days; formats exact start/end ISO timestamps.
-     - `calculateScheduleStatus`: Evaluates planned minutes to date vs completed minutes, classifies status as `ON_TRACK`, `AHEAD`, or `BEHIND`, and calculates `learningDebtMinutes` and `learningDebtHours` for past unfinished study sessions.
+
+### Phase 9: Practice Tasks, Assignments & Workload Estimates
+1. **Domain Models & Pure Algorithms**:
+   - `src/domain/practice/workload.ts`:
+     - `calculateWorkload`: Evaluates true study workload taking video duration, playback speed, note-taking, revision, and practice into account:
+       $$\text{Total Workload} = \frac{\text{videoMinutes}}{\text{playbackSpeed}} + \text{notesMinutes} + \text{revisionMinutes} + \text{practiceMinutes}$$
+     - `resolveAssignmentStatus`: Determines status based on `dueDate`, reference date, and completion flag, dynamically computing `OVERDUE` for uncompleted tasks past due date.
+     - `shouldInsertPracticeCheckpoint`: Milestone trigger helper for periodic practice checkpoints every N lessons or hours.
+   - Re-exported via `src/domain/practice/index.ts`.
+2. **Shared Schemas, Types & Contracts**:
+   - `src/shared/schemas/index.ts`: Added `CreateAssignmentSchema`, `UpdateAssignmentSchema`, `CreatePracticeTaskSchema`, `UpdatePracticeTaskSchema`, `DeleteTaskSchema`, `CalculateWorkloadSchema`.
+   - `src/shared/types/index.ts`: Added `Assignment`, `PracticeTask`, `AssignmentProgress`, `WorkloadEstimate`.
+   - `src/shared/contracts/index.ts`: Registered `IPC_CHANNELS.PRACTICE`: `list-tasks`, `create-task`, `update-task`, `delete-task`, `list-assignments`, `create-assignment`, `update-assignment`, `delete-assignment`, `calculate-workload`.
+   - `src/preload/api.ts`: Implemented typed `WindowApi.practice` bridges.
+3. **Practice Repository**:
+   - `src/infrastructure/repositories/practiceRepository.ts`:
+     - SQLite CRUD operations for `practice_tasks`, `assignments`, and `assignment_progress` with course joins.
+     - Dynamic evaluation of overdue states based on due dates.
+   - Re-exported via `src/infrastructure/repositories/index.ts`.
+4. **IPC Handlers**:
+   - Registered handlers in `src/main/ipc/registerIpc.ts` for all practice and assignment operations with Zod validation.
+5. **Interactive UI (`PracticeView.tsx`)**:
+   - Summary cards: Pending, In Progress, Completed, Overdue.
+   - Interactive Workload Calculator widget with speed selector (1.0x to 2.0x) and buffer adjusters.
+   - Tab switching between Assignments and Practice Tasks.
+   - Filter by course dropdown.
+   - Create task/assignment modal with title, course, description, estimated minutes, and due date.
+   - Complete / Reopen status toggle, duration badges, and delete actions.
+
+---
+
+### Phase 10: Missed-Session Rescheduling & Learning Debt Recovery
+1. **Pure TypeScript Rescheduling Engine**:
+   - `src/domain/scheduling/rescheduler.ts`:
+     - Preserves completed historical study logs prior to reference date.
+     - Detects past missed or partial sessions (`scheduledStart < today` and uncompleted).
+     - Calculates accumulated learning debt in minutes and hours.
+     - Supports 3 adaptive recovery strategies:
+       - `AUTO_REALLOCATE`: Sequentially shifts missed lessons into future active study days starting from today without overloading daily availability capacity.
+       - `EXTEND_DEADLINE`: Shifts target completion deadline outwards by required days at standard daily pace.
+       - `INCREASE_CAPACITY`: Calculates required extra daily minutes (or applies custom minutes) to maintain existing deadline.
+     - Generates updated schedule entries and previews changes.
    - Re-exported via `src/domain/scheduling/index.ts`.
 2. **Shared Schemas, Types & Contracts**:
-   - `src/shared/schemas/index.ts`:
-     - Added `GenerateScheduleSchema`: Validates `courseId` (UUID), `planTitle`, `targetDate`, `startDate`, `maxSessionMinutes`, and `bufferPercentage`.
-     - Added `ClearScheduleSchema`: Validates `planId` (UUID).
-     - Added `GetPlanStatusSchema`: Validates optional `planId` and `courseId`.
-   - `src/shared/types/index.ts`:
-     - Added `AheadBehindStatus` ('ON_TRACK' | 'AHEAD' | 'BEHIND'), `LearningPlan`, `FeasibilityReport`, `SchedulePlanStatus`.
-     - Enhanced `CalendarScheduleData` with `activePlan` and `planStatus`.
-   - `src/shared/contracts/index.ts`:
-     - Added `IPC_CHANNELS.CALENDAR`: `GENERATE_SCHEDULE`, `CLEAR_SCHEDULE`, `GET_PLAN_STATUS`.
-     - Added typed WindowApi methods: `calendar.generateSchedule`, `calendar.clearSchedule`, `calendar.getPlanStatus`.
-   - `src/preload/api.ts`:
-     - Implemented preload bridges invoking corresponding IPC channels.
-3. **Schedule Repository & Atomic Transactions**:
-   - `src/infrastructure/repositories/scheduleRepository.ts`:
-     - `getActivePlan(courseId?)`: Retrieves currently active plan from SQLite joined with courses and schedule entries.
-     - `saveSchedulePlan(planData, entries)`: Runs inside an atomic SQLite transaction; deactivates any existing active plan for that course; inserts the new learning plan; inserts concrete schedule entries.
-     - `clearPlan(planId)`: Cascades deletion of schedule entries and removes the learning plan.
-     - `getPlanStatus(planId?, referenceDate?)`: Evaluates ahead/behind metrics, variance, and learning debt by querying schedule entries joined with `courses`, `lessons`, and `lesson_progress`.
-   - Re-exported via `src/infrastructure/repositories/index.ts`.
-   - Enhanced `AvailabilityRepository.getCalendarSchedule` to bundle `activePlan` and `planStatus`.
+   - `src/shared/schemas/index.ts`: Added `ReschedulePlanSchema`.
+   - `src/shared/types/index.ts`: Defined `RescheduleStrategy`, `ReschedulePreview`.
+   - `src/shared/contracts/index.ts`: Added `IPC_CHANNELS.CALENDAR`: `PREVIEW_RESCHEDULE`, `APPLY_RESCHEDULE`.
+   - `src/preload/api.ts`: Implemented `calendar.previewReschedule` and `calendar.applyReschedule`.
+3. **Atomic Reschedule Persistence**:
+   - `ScheduleRepository.applyReschedulePlan()` in `src/infrastructure/repositories/scheduleRepository.ts`:
+     - Replaces scheduled entries and updates `learning_plans.target_date` inside an atomic SQLite transaction.
 4. **IPC Handlers**:
-   - Registered handlers in `src/main/ipc/registerIpc.ts` for `calendar:generate-schedule`, `calendar:clear-schedule`, and `calendar:get-plan-status` with full Zod validation, lesson tree flattening, and error handling.
-5. **Interactive Calendar UI Integration**:
+   - Registered handlers in `src/main/ipc/registerIpc.ts` for preview and apply rescheduling.
+5. **Interactive UI Integration**:
+   - `src/renderer/src/features/calendar/RescheduleDialog.tsx`:
+     - Modal displaying exact learning debt callout.
+     - Strategy selector with custom minutes input for capacity boost.
+     - Live impact preview showing reallocated session counts, new deadline, and explanation.
+     - "Apply Reschedule" button committing updates atomically and refreshing timetable immediately.
    - `src/renderer/src/features/calendar/CalendarView.tsx`:
-     - "New Study Plan" button opening the Plan Generator Modal.
-     - Plan Generator Modal:
-       - Course selection dropdown from imported courses library.
-       - Plan title input and target completion date picker.
-       - Max session time selector (45m, 60m, 90m, 120m, 180m).
-       - Live Feasibility Preview: displays required hours, daily pace needed, feasible badge or deadline warning with shortfall hours and earliest projected completion date.
-       - "Generate Schedule" action with loading feedback and error alerts.
-     - Active Plan Status Bar on Calendar:
-       - Displays plan title, course badge, start date, target date, and projected completion date.
-       - Ahead/Behind status badge (`On Track`, `Ahead by Xm`, `Behind: Ym Debt`).
-       - Feasibility badge (`Feasible`, `Deadline Warning`).
-       - "Clear Plan" button with confirmation prompt.
-     - Timetable rendering:
-       - Scheduled sessions displayed across Day, Week, and Month views.
-       - Each session card shows lesson title, scheduled time range (e.g. `09:00 - 09:45`), duration in minutes, and status badge (`PLANNED`, `COMPLETED`).
-6. **Testing & Verification**:
-   - 143 automated tests passing across 27 test suites:
-     - `tests/domain/scheduler.test.ts` (11 tests): verifies feasibility math, shortfall computation, projected dates, sequential day allocation, rest day skipping, session duration constraints, ahead/behind variance, and learning debt.
-     - `tests/repositories/scheduleRepository.test.ts` (4 tests): verifies atomic plan & entry persistence, prior plan deactivation, cascading clearing, and plan status computation.
-     - `tests/components/CalendarSchedule.test.tsx` (5 tests): verifies active plan status bar, scheduled session rendering in timetable, plan generator modal interaction, generation IPC invocation, and plan clearing.
-     - `tests/contracts/schemas.test.ts`: added test suites for `GenerateScheduleSchema` and `ClearScheduleSchema`.
-     - All 118 existing tests maintained and passing.
-   - Typechecking (`npm run typecheck`): 0 errors.
-   - Production bundle build (`npm run build`): Clean SSR, preload, and renderer builds.
-   - Electron launch (`npx electron . --test-launch`): Verified clean startup and exit.
+     - Quick "Reschedule" button next to "Behind: Xm Debt" badge when learning debt exists.
+   - `src/renderer/src/features/dashboard/DashboardView.tsx`:
+     - Prominent Learning Debt alert banner when active plan is behind, linking directly to Calendar Rescheduler.
 
 ---
 
 ## 3. Files Created / Modified
-- `src/domain/scheduling/scheduler.ts` (New)
+- `src/domain/practice/workload.ts` (New)
+- `src/domain/practice/index.ts` (New)
+- `src/domain/scheduling/rescheduler.ts` (New)
 - `src/domain/scheduling/index.ts` (Modified)
 - `src/shared/types/index.ts` (Modified)
 - `src/shared/schemas/index.ts` (Modified)
 - `src/shared/contracts/index.ts` (Modified)
 - `src/preload/api.ts` (Modified)
-- `src/infrastructure/repositories/scheduleRepository.ts` (New)
-- `src/infrastructure/repositories/availabilityRepository.ts` (Modified)
+- `src/infrastructure/repositories/practiceRepository.ts` (New)
+- `src/infrastructure/repositories/scheduleRepository.ts` (Modified)
 - `src/infrastructure/repositories/index.ts` (Modified)
 - `src/main/ipc/registerIpc.ts` (Modified)
+- `src/renderer/src/features/practice/PracticeView.tsx` (Modified)
+- `src/renderer/src/features/calendar/RescheduleDialog.tsx` (New)
 - `src/renderer/src/features/calendar/CalendarView.tsx` (Modified)
-- `tests/domain/scheduler.test.ts` (New)
-- `tests/repositories/scheduleRepository.test.ts` (New)
-- `tests/components/CalendarSchedule.test.tsx` (New)
+- `src/renderer/src/features/dashboard/DashboardView.tsx` (Modified)
+- `tests/domain/workload.test.ts` (New)
+- `tests/domain/rescheduler.test.ts` (New)
+- `tests/repositories/practiceRepository.test.ts` (New)
+- `tests/repositories/rescheduling.test.ts` (New)
+- `tests/components/PracticeView.test.tsx` (New)
+- `tests/components/RescheduleDialog.test.tsx` (New)
 - `tests/contracts/schemas.test.ts` (Modified)
 - `docs/IMPLEMENTATION_PLAN.md` (Updated)
-- `docs/DECISIONS.md` (Updated - ADR-014 added)
+- `docs/DECISIONS.md` (Updated - ADR-015 and ADR-016 added)
 - `docs/KNOWN_ISSUES.md` (Updated)
 - `docs/SESSION_HANDOFF.md` (Updated)
 
@@ -93,18 +106,15 @@
 
 ## 4. Test Results & Verification
 - **Typecheck**: `npm run typecheck` -> 0 errors.
-- **Unit & Integration Tests**: `npm run test` -> 27 test suites, 143 passed, 0 failed.
-- **Production Build**: `npm run build` -> SSR main bundle (120.28 kB), preload bundle (3.89 kB), renderer bundle (420.29 kB) generated cleanly.
-- **Electron Bootstrap Launch**: `npx electron . --test-launch` -> Database verified, protocol registered, clean exit.
+- **Unit & Integration Tests**: `npm run test` -> 33 test suites, 160 passed, 0 failed.
+- **Production Build**: `npm run build` -> Clean SSR, preload, and renderer bundles.
+- **Electron Launch**: `npx electron . --test-launch` -> Initialized database, registered media protocol, clean exit.
 
 ---
 
-## 5. Next Recommended Milestone: Phase 9
-- **Next Phase**: **Phase 9: Practice task and assignment workflow, submission simulation, and milestone progress**.
-- **Continuation Instructions**:
-  1. Inspect `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, and this handoff document.
-  2. Implement practice tasks and assignments domain logic and schemas (`src/shared/schemas/`, `src/domain/practice/`).
-  3. Create repositories and IPC channels for creating, listing, updating, and completing practice tasks and assignments (`practice_tasks` and `assignments` tables).
-  4. Integrate assignment milestones and deadlines with calendar schedule entries.
-  5. Implement the Practice & Assignments view in `src/renderer/src/features/practice/`.
-  6. Add unit and integration tests, run `npm run typecheck`, `npm run test`, and `npm run build`.
+## 5. Instructions for Next Session (Phase 11)
+- **Target Milestone**: Phase 11 - Analytics, Learning Streaks, Heatmap & Gamification (XP / Level System).
+- **Key Tasks**:
+  1. Calculate consecutive daily study streaks and total hours learned.
+  2. Implement year-grid activity heatmap (GitHub/Udemy style).
+  3. Wire idempotent XP awards and level progressions into `RewardsView.tsx` and `AnalyticsView.tsx`.

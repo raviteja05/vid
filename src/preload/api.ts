@@ -3,17 +3,26 @@ import { IPC_CHANNELS, type ApiResponse, type WindowApi } from '../shared/contra
 import type {
   AppSettingsInput,
   AvailabilityRuleInput,
+  CalculateWorkloadInput,
   ClearScheduleInput,
+  CreateAssignmentInput,
+  CreatePracticeTaskInput,
+  DeleteTaskInput,
   GenerateScheduleInput,
+  GetPlanStatusInput,
   GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
   RescanCourseInput,
+  ReschedulePlanInput,
   SaveLessonProgressInput,
+  UpdateAssignmentInput,
   UpdateAvailabilityInput,
+  UpdatePracticeTaskInput,
 } from '../shared/schemas'
 import type {
   AppSettings,
+  Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
@@ -22,9 +31,12 @@ import type {
   FeasibilityReport,
   LearningPlan,
   LessonProgress,
+  PracticeTask,
+  ReschedulePreview,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
+  WorkloadEstimate,
 } from '../shared/types'
 
 export const api: WindowApi = {
@@ -110,6 +122,41 @@ export const api: WindowApi = {
     },
     getPlanStatus: (planId?: string): Promise<ApiResponse<SchedulePlanStatus | null>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.GET_PLAN_STATUS, { planId })
+    },
+    previewReschedule: (input: ReschedulePlanInput): Promise<ApiResponse<ReschedulePreview>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.PREVIEW_RESCHEDULE, input)
+    },
+    applyReschedule: (input: ReschedulePlanInput): Promise<ApiResponse<ReschedulePreview>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.CALENDAR.APPLY_RESCHEDULE, input)
+    },
+  },
+  practice: {
+    listTasks: (courseId?: string): Promise<ApiResponse<PracticeTask[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.LIST_TASKS, courseId)
+    },
+    createTask: (input: CreatePracticeTaskInput): Promise<ApiResponse<PracticeTask>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.CREATE_TASK, input)
+    },
+    updateTask: (input: UpdatePracticeTaskInput): Promise<ApiResponse<PracticeTask>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.UPDATE_TASK, input)
+    },
+    deleteTask: (taskId: string): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.DELETE_TASK, { id: taskId })
+    },
+    listAssignments: (courseId?: string): Promise<ApiResponse<Assignment[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.LIST_ASSIGNMENTS, courseId)
+    },
+    createAssignment: (input: CreateAssignmentInput): Promise<ApiResponse<Assignment>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.CREATE_ASSIGNMENT, input)
+    },
+    updateAssignment: (input: UpdateAssignmentInput): Promise<ApiResponse<Assignment>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.UPDATE_ASSIGNMENT, input)
+    },
+    deleteAssignment: (assignmentId: string): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.DELETE_ASSIGNMENT, { id: assignmentId })
+    },
+    calculateWorkload: (input: CalculateWorkloadInput): Promise<ApiResponse<WorkloadEstimate>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.PRACTICE.CALCULATE_WORKLOAD, input)
     },
   },
 }

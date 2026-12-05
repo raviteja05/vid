@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
@@ -8,22 +9,32 @@ import type {
   FeasibilityReport,
   LearningPlan,
   LessonProgress,
+  PracticeTask,
+  ReschedulePreview,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
+  WorkloadEstimate,
 } from '../types'
 import type {
   AppSettingsInput,
   AvailabilityRuleInput,
+  CalculateWorkloadInput,
   ClearScheduleInput,
+  CreateAssignmentInput,
+  CreatePracticeTaskInput,
+  DeleteTaskInput,
   GenerateScheduleInput,
   GetPlanStatusInput,
   GetScheduleInput,
   ImportCourseInput,
   RelocateCourseInput,
   RescanCourseInput,
+  ReschedulePlanInput,
   SaveLessonProgressInput,
+  UpdateAssignmentInput,
   UpdateAvailabilityInput,
+  UpdatePracticeTaskInput,
 } from '../schemas'
 
 export const IPC_CHANNELS = {
@@ -57,6 +68,19 @@ export const IPC_CHANNELS = {
     GENERATE_SCHEDULE: 'calendar:generate-schedule',
     CLEAR_SCHEDULE: 'calendar:clear-schedule',
     GET_PLAN_STATUS: 'calendar:get-plan-status',
+    PREVIEW_RESCHEDULE: 'calendar:preview-reschedule',
+    APPLY_RESCHEDULE: 'calendar:apply-reschedule',
+  },
+  PRACTICE: {
+    LIST_TASKS: 'practice:list-tasks',
+    CREATE_TASK: 'practice:create-task',
+    UPDATE_TASK: 'practice:update-task',
+    DELETE_TASK: 'practice:delete-task',
+    LIST_ASSIGNMENTS: 'practice:list-assignments',
+    CREATE_ASSIGNMENT: 'practice:create-assignment',
+    UPDATE_ASSIGNMENT: 'practice:update-assignment',
+    DELETE_ASSIGNMENT: 'practice:delete-assignment',
+    CALCULATE_WORKLOAD: 'practice:calculate-workload',
   },
   MEDIA: {
     GET_RESOLVED_PATH: 'media:get-resolved-path',
@@ -114,6 +138,19 @@ export interface WindowApi {
     >
     clearSchedule: (planId: string) => Promise<ApiResponse<boolean>>
     getPlanStatus: (planId?: string) => Promise<ApiResponse<SchedulePlanStatus | null>>
+    previewReschedule: (input: ReschedulePlanInput) => Promise<ApiResponse<ReschedulePreview>>
+    applyReschedule: (input: ReschedulePlanInput) => Promise<ApiResponse<ReschedulePreview>>
+  }
+  practice: {
+    listTasks: (courseId?: string) => Promise<ApiResponse<PracticeTask[]>>
+    createTask: (input: CreatePracticeTaskInput) => Promise<ApiResponse<PracticeTask>>
+    updateTask: (input: UpdatePracticeTaskInput) => Promise<ApiResponse<PracticeTask>>
+    deleteTask: (taskId: string) => Promise<ApiResponse<boolean>>
+    listAssignments: (courseId?: string) => Promise<ApiResponse<Assignment[]>>
+    createAssignment: (input: CreateAssignmentInput) => Promise<ApiResponse<Assignment>>
+    updateAssignment: (input: UpdateAssignmentInput) => Promise<ApiResponse<Assignment>>
+    deleteAssignment: (assignmentId: string) => Promise<ApiResponse<boolean>>
+    calculateWorkload: (input: CalculateWorkloadInput) => Promise<ApiResponse<WorkloadEstimate>>
   }
 }
 

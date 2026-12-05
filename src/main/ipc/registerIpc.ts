@@ -2,7 +2,11 @@ import { app, dialog, ipcMain, shell } from 'electron'
 import { IPC_CHANNELS, type ApiResponse } from '../../shared/contracts'
 import {
   AppSettingsSchema,
+  CalculateWorkloadSchema,
   ClearScheduleSchema,
+  CreateAssignmentSchema,
+  CreatePracticeTaskSchema,
+  DeleteTaskSchema,
   GenerateScheduleSchema,
   GetPlanStatusSchema,
   GetScheduleSchema,
@@ -10,11 +14,15 @@ import {
   OpenExternalFileSchema,
   RelocateCourseSchema,
   RescanCourseSchema,
+  ReschedulePlanSchema,
   SaveLessonProgressSchema,
+  UpdateAssignmentSchema,
   UpdateAvailabilitySchema,
+  UpdatePracticeTaskSchema,
 } from '../../shared/schemas'
 import type {
   AppSettings,
+  Assignment,
   AvailabilityRule,
   CalendarScheduleData,
   Course,
@@ -23,21 +31,26 @@ import type {
   FeasibilityReport,
   LearningPlan,
   LessonProgress,
+  PracticeTask,
+  ReschedulePreview,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
+  WorkloadEstimate,
 } from '../../shared/types'
 import { logger } from '../services/logger'
 import type { AppDatabase } from '../database/connection'
 import {
   AvailabilityRepository,
   CourseRepository,
+  PracticeRepository,
   ProgressRepository,
   ScheduleRepository,
   SettingsRepository,
 } from '../../infrastructure/repositories'
 import { CourseImportService } from '../services/courseImportService'
 import { generateSchedule, formatIsoDate, type SchedulableLesson } from '../../domain/scheduling/scheduler'
+import { rescheduleStudyPlan } from '../../domain/scheduling/rescheduler'
 
 export function registerIpcHandlers(db: AppDatabase): void {
   const courseRepo = new CourseRepository(db)
@@ -45,6 +58,7 @@ export function registerIpcHandlers(db: AppDatabase): void {
   const settingsRepo = new SettingsRepository(db)
   const availabilityRepo = new AvailabilityRepository(db)
   const scheduleRepo = new ScheduleRepository(db)
+  const practiceRepo = new PracticeRepository(db)
   const importService = new CourseImportService(db)
 
   // APP: GET_INFO
@@ -570,6 +584,332 @@ export function registerIpcHandlers(db: AppDatabase): void {
         const message = err instanceof Error ? err.message : String(err)
         logger.error({ error: message }, 'Failed to get learning plan status')
         return { success: false, error: { code: 'SCHEDULE_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: PREVIEW_RESCHEDULE
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.PREVIEW_RESCHEDULE,
+    async (_event, input: unknown): Promise<ApiResponse<ReschedulePreview>> => {
+      const parseResult = ReschedulePlanSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid reschedule parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const { planId, strategy, newTargetDate, additionalDailyMinutes } = parseResult.data
+        const activePlan = scheduleRepo.getActivePlan()
+        if (!activePlan || activePlan.id !== planId) {
+          return {
+            success: false,
+            error: { code: 'NOT_FOUND', message: 'Active learning plan not found' },
+          }
+        }
+
+        const scheduleData = availabilityRepo.getCalendarSchedule()
+        const rules = availabilityRepo.getAvailability()
+
+        const preview = rescheduleStudyPlan({
+          planId,
+          courseId: activePlan.courseId ?? '',
+          courseTitle: activePlan.courseTitle,
+          targetDate: newTargetDate ?? activePlan.targetDate,
+          rules,
+          existingEntries: scheduleData.entries,
+          strategy,
+          additionalDailyMinutes,
+        })
+
+        return { success: true, data: preview }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to generate reschedule preview')
+        return { success: false, error: { code: 'RESCHEDULE_ERROR', message } }
+      }
+    }
+  )
+
+  // CALENDAR: APPLY_RESCHEDULE
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR.APPLY_RESCHEDULE,
+    async (_event, input: unknown): Promise<ApiResponse<ReschedulePreview>> => {
+      const parseResult = ReschedulePlanSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid reschedule parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const { planId, strategy, newTargetDate, additionalDailyMinutes } = parseResult.data
+        const activePlan = scheduleRepo.getActivePlan()
+        if (!activePlan || activePlan.id !== planId) {
+          return {
+            success: false,
+            error: { code: 'NOT_FOUND', message: 'Active learning plan not found' },
+          }
+        }
+
+        const scheduleData = availabilityRepo.getCalendarSchedule()
+        const rules = availabilityRepo.getAvailability()
+
+        const preview = rescheduleStudyPlan({
+          planId,
+          courseId: activePlan.courseId ?? '',
+          courseTitle: activePlan.courseTitle,
+          targetDate: newTargetDate ?? activePlan.targetDate,
+          rules,
+          existingEntries: scheduleData.entries,
+          strategy,
+          additionalDailyMinutes,
+        })
+
+        // Commit atomically to SQLite
+        scheduleRepo.applyReschedulePlan(planId, preview.updatedEntries, preview.newTargetDate)
+
+        return { success: true, data: preview }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to apply reschedule')
+        return { success: false, error: { code: 'RESCHEDULE_ERROR', message } }
+      }
+    }
+  )
+
+  // ==========================================
+  // PRACTICE & ASSIGNMENTS IPC HANDLERS
+  // ==========================================
+
+  // PRACTICE: LIST_TASKS
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.LIST_TASKS,
+    async (_event, courseId?: unknown): Promise<ApiResponse<PracticeTask[]>> => {
+      try {
+        const tasks = practiceRepo.listPracticeTasks(typeof courseId === 'string' ? courseId : undefined)
+        return { success: true, data: tasks }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to list practice tasks')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: CREATE_TASK
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.CREATE_TASK,
+    async (_event, input: unknown): Promise<ApiResponse<PracticeTask>> => {
+      const parseResult = CreatePracticeTaskSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid practice task data',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const task = practiceRepo.createPracticeTask(parseResult.data)
+        return { success: true, data: task }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to create practice task')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: UPDATE_TASK
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.UPDATE_TASK,
+    async (_event, input: unknown): Promise<ApiResponse<PracticeTask>> => {
+      const parseResult = UpdatePracticeTaskSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid practice task update data',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const task = practiceRepo.updatePracticeTask(parseResult.data)
+        return { success: true, data: task }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to update practice task')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: DELETE_TASK
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.DELETE_TASK,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      const parseResult = DeleteTaskSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid task delete parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const deleted = practiceRepo.deletePracticeTask(parseResult.data.id)
+        return { success: true, data: deleted }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to delete practice task')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: LIST_ASSIGNMENTS
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.LIST_ASSIGNMENTS,
+    async (_event, courseId?: unknown): Promise<ApiResponse<Assignment[]>> => {
+      try {
+        const assignmentsList = practiceRepo.listAssignments(
+          typeof courseId === 'string' ? courseId : undefined
+        )
+        return { success: true, data: assignmentsList }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to list assignments')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: CREATE_ASSIGNMENT
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.CREATE_ASSIGNMENT,
+    async (_event, input: unknown): Promise<ApiResponse<Assignment>> => {
+      const parseResult = CreateAssignmentSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid assignment data',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const assignment = practiceRepo.createAssignment(parseResult.data)
+        return { success: true, data: assignment }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to create assignment')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: UPDATE_ASSIGNMENT
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.UPDATE_ASSIGNMENT,
+    async (_event, input: unknown): Promise<ApiResponse<Assignment>> => {
+      const parseResult = UpdateAssignmentSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid assignment update data',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const assignment = practiceRepo.updateAssignment(parseResult.data)
+        return { success: true, data: assignment }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to update assignment')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: DELETE_ASSIGNMENT
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.DELETE_ASSIGNMENT,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      const parseResult = DeleteTaskSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid assignment delete parameters',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const deleted = practiceRepo.deleteAssignment(parseResult.data.id)
+        return { success: true, data: deleted }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to delete assignment')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
+      }
+    }
+  )
+
+  // PRACTICE: CALCULATE_WORKLOAD
+  ipcMain.handle(
+    IPC_CHANNELS.PRACTICE.CALCULATE_WORKLOAD,
+    async (_event, input: unknown): Promise<ApiResponse<WorkloadEstimate>> => {
+      const parseResult = CalculateWorkloadSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid workload calculation data',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+
+      try {
+        const estimate = practiceRepo.calculateWorkload(parseResult.data)
+        return { success: true, data: estimate }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to calculate workload')
+        return { success: false, error: { code: 'PRACTICE_ERROR', message } }
       }
     }
   )

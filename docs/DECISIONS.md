@@ -139,3 +139,34 @@
   - Learners receive honest, mathematical feasibility feedback before committing to a schedule.
   - Missed study sessions become explicit learning debt metrics rather than silent plan drift.
   - Zero external scheduling dependencies or LLM hallucinations; 100% deterministic and reproducible.
+
+---
+
+## ADR-015: Practice Tasks, Assignments, and Realistic Workload Formula
+- **Status**: Accepted
+- **Context**: Video lesson watch time constitutes only a fraction of true study workload. Students spend substantial time taking notes, reviewing previous concepts, and doing hands-on programming drills or assignments. Furthermore, assignment deadlines need dynamic overdue detection without manual cron jobs.
+- **Decision**:
+  1. Implement a pure domain workload formula in `src/domain/practice/workload.ts`:
+     $$\text{Total Workload} = \frac{\text{videoMinutes}}{\text{playbackSpeed}} + \text{notesMinutes} + \text{revisionMinutes} + \text{practiceMinutes}$$
+  2. Evaluate assignment status dynamically via `resolveAssignmentStatus`: if `dueDate < today` and status is not `COMPLETED`, evaluate to `OVERDUE`.
+  3. Store tasks and assignments centrally in SQLite (`practice_tasks`, `assignments`, `assignment_progress`) with course metadata joins.
+  4. Expose typed IPC channels under `IPC_CHANNELS.PRACTICE` and provide an interactive `PracticeView` featuring live workload calculation, course filtering, tabbed lists, and status management.
+- **Consequences**: Realistic time budgeting preventing student burnout and honest progress metrics reflecting real effort beyond passive video watching.
+
+---
+
+## ADR-016: Missed-Session Automatic Rescheduling & Learning Debt Recovery
+- **Status**: Accepted
+- **Context**: When life interrupts a learner's study schedule, fallen-behind plans often collapse because manual re-planning is tedious and frustrating. Fixed calendars create compounding guilt. The engine must automatically calculate accumulated learning debt from past missed sessions and offer non-destructive recovery strategies.
+- **Decision**:
+  1. Implement pure domain rescheduling in `src/domain/scheduling/rescheduler.ts`:
+     - Separate completed historical sessions from uncompleted past/future entries, preserving historical completed logs untouched.
+     - Evaluate learning debt: total unfinished planned minutes prior to reference date.
+     - Support 3 distinct recovery strategies:
+       - `AUTO_REALLOCATE`: Sequential reallocation of missed sessions into future active study days starting today, strictly respecting daily capacity without overloading.
+       - `EXTEND_DEADLINE`: Shifts completion deadline outwards by required days to accommodate debt at normal pace.
+       - `INCREASE_CAPACITY`: Calculates required extra daily minutes (or applies user input) to maintain existing deadline.
+  2. Implement atomic reschedule persistence in `ScheduleRepository.applyReschedulePlan()` replacing scheduled entries and updating `learning_plans.target_date` inside a SQLite transaction.
+  3. UI integration via `RescheduleDialog`: interactive strategy selector with live material impact preview and instant atomic execution. Dashboard and Calendar views display learning debt alerts when status is `BEHIND`.
+- **Consequences**: Flexible, guilt-free learning debt recovery that prevents schedule abandonment while preserving completed session integrity.
+
