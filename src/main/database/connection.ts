@@ -10,6 +10,11 @@ export type AppDatabase = BetterSQLite3Database<typeof schema>
 
 let sqliteInstance: Database.Database | null = null
 let drizzleInstance: AppDatabase | null = null
+let activeDbPath: string = ''
+
+export function getDatabasePath(): string {
+  return activeDbPath
+}
 
 export function initDatabase(customPath?: string): { rawDb: Database.Database; db: AppDatabase } {
   let dbPath = customPath
@@ -21,6 +26,8 @@ export function initDatabase(customPath?: string): { rawDb: Database.Database; d
     }
     dbPath = join(userData, 'learning_hub.db')
   }
+
+  activeDbPath = dbPath
 
   logger.info({ dbPath }, 'Initializing SQLite database')
 
@@ -40,6 +47,11 @@ export function initDatabase(customPath?: string): { rawDb: Database.Database; d
   drizzleInstance = db
 
   return { rawDb: sqlite, db }
+}
+
+export function reinitializeDatabase(customPath?: string): { rawDb: Database.Database; db: AppDatabase } {
+  closeDatabase()
+  return initDatabase(customPath || activeDbPath)
 }
 
 export function getDatabase(): AppDatabase {

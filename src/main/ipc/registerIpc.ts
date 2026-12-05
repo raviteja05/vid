@@ -5,16 +5,20 @@ import {
   CalculateWorkloadSchema,
   ClearScheduleSchema,
   CreateAssignmentSchema,
+  CreateBackupSchema,
   CreatePracticeTaskSchema,
   DeleteTaskSchema,
+  ExportJsonSchema,
   GenerateScheduleSchema,
   GetPlanStatusSchema,
   GetScheduleSchema,
   ImportCourseSchema,
+  ImportJsonSchema,
   OpenExternalFileSchema,
   RelocateCourseSchema,
   RescanCourseSchema,
   ReschedulePlanSchema,
+  RestoreBackupSchema,
   SaveLessonProgressSchema,
   UpdateAssignmentSchema,
   UpdateAvailabilitySchema,
@@ -25,6 +29,7 @@ import type {
   AppSettings,
   Assignment,
   AvailabilityRule,
+  BackupInfo,
   CalendarScheduleData,
   Course,
   CourseSectionDetail,
@@ -36,6 +41,7 @@ import type {
   LessonProgress,
   PracticeTask,
   ReschedulePreview,
+  RestoreResult,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
@@ -54,20 +60,33 @@ import {
   SettingsRepository,
 } from '../../infrastructure/repositories'
 import { CourseImportService } from '../services/courseImportService'
+import { BackupService } from '../services/backupService'
 import { generateSchedule, formatIsoDate, type SchedulableLesson } from '../../domain/scheduling/scheduler'
 import { rescheduleStudyPlan } from '../../domain/scheduling/rescheduler'
 import { XP_AWARDS } from '../../domain/rewards'
 
 export function registerIpcHandlers(db: AppDatabase): void {
-  const courseRepo = new CourseRepository(db)
-  const progressRepo = new ProgressRepository(db)
-  const settingsRepo = new SettingsRepository(db)
-  const availabilityRepo = new AvailabilityRepository(db)
-  const scheduleRepo = new ScheduleRepository(db)
-  const practiceRepo = new PracticeRepository(db)
-  const rewardRepo = new RewardRepository(db)
-  const analyticsRepo = new AnalyticsRepository(db)
-  const importService = new CourseImportService(db)
+  let courseRepo = new CourseRepository(db)
+  let progressRepo = new ProgressRepository(db)
+  let settingsRepo = new SettingsRepository(db)
+  let availabilityRepo = new AvailabilityRepository(db)
+  let scheduleRepo = new ScheduleRepository(db)
+  let practiceRepo = new PracticeRepository(db)
+  let rewardRepo = new RewardRepository(db)
+  let analyticsRepo = new AnalyticsRepository(db)
+  let importService = new CourseImportService(db)
+
+  const backupService = new BackupService(db, (newDb) => {
+    courseRepo = new CourseRepository(newDb)
+    progressRepo = new ProgressRepository(newDb)
+    settingsRepo = new SettingsRepository(newDb)
+    availabilityRepo = new AvailabilityRepository(newDb)
+    scheduleRepo = new ScheduleRepository(newDb)
+    practiceRepo = new PracticeRepository(newDb)
+    rewardRepo = new RewardRepository(newDb)
+    analyticsRepo = new AnalyticsRepository(newDb)
+    importService = new CourseImportService(newDb)
+  })
 
   // APP: GET_INFO
   ipcMain.handle(IPC_CHANNELS.APP.GET_INFO, async (): Promise<ApiResponse<SystemInfo>> => {
@@ -281,14 +300,14 @@ export function registerIpcHandlers(db: AppDatabase): void {
       }
     }
     try {
-      const relocated = courseRepo.relocateCourse(parseResult.data.courseId, parseResult.data.newRootPath)
+      const relocated = await importService.relocateCourse(parseResult.data.courseId, parseResult.data.newRootPath)
       if (!relocated) {
         return { success: false, error: { code: 'NOT_FOUND', message: 'Course not found' } }
       }
       return { success: true, data: relocated }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
-      return { success: false, error: { code: 'DB_ERROR', message } }
+      return { success: false, error: { code: 'RELOCATE_ERROR', message } }
     }
   })
 
@@ -1055,4 +1074,154 @@ export function registerIpcHandlers(db: AppDatabase): void {
       }
     }
   )
+
+  // ==========================================
+  // BACKUP & RESTORE IPC HANDLERS
+  // ==========================================
+
+  // BACKUP: CREATE
+  ipcMain.handle(
+    IPC_CHANNELS.BACKUP.CREATE,
+    async (_event, input?: unknown): Promise<ApiResponse<BackupInfo>> => {
+      const parseResult = CreateBackupSchema.safeParse(input || {})
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid backup input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const backupInfo = await backupService.createBackup(parseResult.data.destinationFilePath)
+        return { success: true, data: backupInfo }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to create database backup')
+        return { success: false, error: { code: 'BACKUP_FAILED', message } }
+      }
+    }
+  )
+
+  // BACKUP: RESTORE
+  ipcMain.handle(
+    IPC_CHANNELS.BACKUP.RESTORE,
+    async (_event, input: unknown): Promise<ApiResponse<RestoreResult>> => {
+      const parseResult = RestoreBackupSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid restore input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const result = await backupService.restoreBackup(parseResult.data.backupFilePath)
+        return { success: true, data: result }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to restore database backup')
+        return { success: false, error: { code: 'RESTORE_FAILED', message } }
+      }
+    }
+  )
+
+  // BACKUP: EXPORT_JSON
+  ipcMain.handle(
+    IPC_CHANNELS.BACKUP.EXPORT_JSON,
+    async (_event, input?: unknown): Promise<ApiResponse<{ filePath: string; count: number }>> => {
+      const parseResult = ExportJsonSchema.safeParse(input || {})
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid export input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const result = await backupService.exportJsonMetadata(parseResult.data.destinationFilePath)
+        return { success: true, data: { filePath: result.filePath, count: result.count } }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to export JSON metadata')
+        return { success: false, error: { code: 'EXPORT_FAILED', message } }
+      }
+    }
+  )
+
+  // BACKUP: IMPORT_JSON
+  ipcMain.handle(
+    IPC_CHANNELS.BACKUP.IMPORT_JSON,
+    async (_event, input: unknown): Promise<ApiResponse<{ imported: boolean; courseCount: number }>> => {
+      const parseResult = ImportJsonSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid import input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const result = await backupService.importJsonMetadata(parseResult.data.jsonFilePath)
+        return { success: true, data: result }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to import JSON metadata')
+        return { success: false, error: { code: 'IMPORT_FAILED', message } }
+      }
+    }
+  )
+
+  // BACKUP: SELECT_BACKUP_PATH
+  ipcMain.handle(IPC_CHANNELS.BACKUP.SELECT_BACKUP_PATH, async (): Promise<ApiResponse<string | null>> => {
+    try {
+      const result = await dialog.showSaveDialog({
+        title: 'Save SQLite Database Backup',
+        defaultPath: `learning_hub_backup_${new Date().toISOString().slice(0, 10)}.db`,
+        filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }],
+      })
+      if (result.canceled || !result.filePath) {
+        return { success: true, data: null }
+      }
+      return { success: true, data: result.filePath }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Failed to open save backup dialog')
+      return { success: false, error: { code: 'DIALOG_ERROR', message } }
+    }
+  })
+
+  // BACKUP: SELECT_RESTORE_FILE
+  ipcMain.handle(IPC_CHANNELS.BACKUP.SELECT_RESTORE_FILE, async (): Promise<ApiResponse<string | null>> => {
+    try {
+      const result = await dialog.showOpenDialog({
+        title: 'Select Backup or JSON File to Restore',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Database & Metadata Files', extensions: ['db', 'sqlite', 'json'] },
+          { name: 'SQLite Databases (*.db, *.sqlite)', extensions: ['db', 'sqlite'] },
+          { name: 'JSON Metadata Exports (*.json)', extensions: ['json'] },
+        ],
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: true, data: null }
+      }
+      return { success: true, data: result.filePaths[0] }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Failed to open restore file dialog')
+      return { success: false, error: { code: 'DIALOG_ERROR', message } }
+    }
+  })
 }

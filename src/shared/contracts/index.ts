@@ -4,12 +4,14 @@ import type {
   AppSettings,
   Assignment,
   AvailabilityRule,
+  BackupInfo,
   CalendarScheduleData,
   Course,
   CourseCompletionTrend,
   CourseDetails,
   DailyStudyRecord,
   DashboardOverview,
+  ExportData,
   FeasibilityReport,
   GamificationProfile,
   LearningPlan,
@@ -17,6 +19,7 @@ import type {
   LevelInfo,
   PracticeTask,
   ReschedulePreview,
+  RestoreResult,
   Reward,
   ScheduleEntry,
   SchedulePlanStatus,
@@ -29,15 +32,19 @@ import type {
   CalculateWorkloadInput,
   ClearScheduleInput,
   CreateAssignmentInput,
+  CreateBackupInput,
   CreatePracticeTaskInput,
   DeleteTaskInput,
+  ExportJsonInput,
   GenerateScheduleInput,
   GetPlanStatusInput,
   GetScheduleInput,
   ImportCourseInput,
+  ImportJsonInput,
   RelocateCourseInput,
   RescanCourseInput,
   ReschedulePlanInput,
+  RestoreBackupInput,
   SaveLessonProgressInput,
   UpdateAssignmentInput,
   UpdateAvailabilityInput,
@@ -100,6 +107,14 @@ export const IPC_CHANNELS = {
   ANALYTICS: {
     GET_SUMMARY: 'analytics:get-summary',
     GET_TIME_SERIES: 'analytics:get-time-series',
+  },
+  BACKUP: {
+    CREATE: 'backup:create',
+    RESTORE: 'backup:restore',
+    EXPORT_JSON: 'backup:export-json',
+    IMPORT_JSON: 'backup:import-json',
+    SELECT_BACKUP_PATH: 'backup:select-backup-path',
+    SELECT_RESTORE_FILE: 'backup:select-restore-file',
   },
 } as const
 
@@ -176,6 +191,14 @@ export interface WindowApi {
   analytics: {
     getSummary: (days?: number) => Promise<ApiResponse<AnalyticsSummary>>
     getTimeSeries: (days?: number) => Promise<ApiResponse<DailyStudyRecord[]>>
+  }
+  backup: {
+    createBackup: (input?: CreateBackupInput) => Promise<ApiResponse<BackupInfo>>
+    restoreBackup: (input: RestoreBackupInput) => Promise<ApiResponse<RestoreResult>>
+    exportJson: (input?: ExportJsonInput) => Promise<ApiResponse<{ filePath: string; count: number }>>
+    importJson: (input: ImportJsonInput) => Promise<ApiResponse<{ imported: boolean; courseCount: number }>>
+    selectBackupPath: () => Promise<ApiResponse<string | null>>
+    selectRestoreFile: () => Promise<ApiResponse<string | null>>
   }
 }
 

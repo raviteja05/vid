@@ -274,9 +274,12 @@ export class CourseImportService {
               .where(eq(courseFiles.id, existingFile.id))
               .run()
 
-            if (scanned.isLesson && scanned.lessonDuration) {
+            if (scanned.isLesson) {
               tx.update(lessons)
-                .set({ durationSeconds: scanned.lessonDuration })
+                .set({
+                  sectionId: secId,
+                  ...(scanned.lessonDuration ? { durationSeconds: scanned.lessonDuration } : {}),
+                })
                 .where(eq(lessons.fileId, existingFile.id))
                 .run()
             }
@@ -348,6 +351,205 @@ export class CourseImportService {
     })
 
     logger.info({ courseId, filesUpdated, filesRemoved }, 'Course rescan complete')
+    return this.courseRepo.findById(courseId)!
+  }
+
+  async relocateCourse(
+    courseId: string,
+    newFolderPath: string,
+    onProgress?: (indexedCount: number, currentFile: string) => void
+  ): Promise<Course> {
+    const existing = this.courseRepo.findById(courseId)
+    if (!existing) {
+      throw new Error(`Course not found: ${courseId}`)
+    }
+
+    const canonical = canonicalizePath(newFolderPath)
+
+    // 1. Verifies new root directory exists on disk
+    const validation = validateDirectoryPath(canonical)
+    if (!validation.valid) {
+      throw new Error(validation.error || `New course folder path does not exist: ${canonical}`)
+    }
+
+    // 2. Checks for duplicate / overlapping root paths (excluding this course itself)
+    const allCourses = this.courseRepo.listAll()
+    const otherPaths = allCourses.filter((c) => c.id !== courseId).map((c) => c.rootPath)
+    const overlapCheck = checkPathOverlap(canonical, otherPaths)
+    if (overlapCheck.isOverlap) {
+      if (overlapCheck.type === 'EXACT') {
+        throw new Error(`Another course is already registered at path: ${overlapCheck.overlappingPath}`)
+      } else if (overlapCheck.type === 'SUBDIRECTORY') {
+        throw new Error(`Cannot relocate folder into existing course root: ${overlapCheck.overlappingPath}`)
+      } else {
+        throw new Error(`Cannot relocate folder containing existing course: ${overlapCheck.overlappingPath}`)
+      }
+    }
+
+    logger.info({ courseId, oldPath: existing.rootPath, newPath: canonical }, 'Relocating course folder')
+
+    // 3. Scan new directory
+    const scanResult = await scanCourseDirectory(canonical, onProgress)
+
+    // 4. Fetch existing files and match
+    const currentFiles = this.fileRepo.findByCourseId(courseId)
+    const fileByPath = new Map(currentFiles.map((f) => [f.relativePath, f]))
+    const fileByFingerprint = new Map(
+      currentFiles.filter((f) => f.fingerprint).map((f) => [f.fingerprint!, f])
+    )
+    const scannedPathSet = new Set(scanResult.files.map((f) => f.relativePath))
+
+    let filesUpdated = 0
+    let filesRemoved = 0
+
+    this.db.transaction((tx) => {
+      // a. Update root path
+      tx.update(courses)
+        .set({
+          rootPath: canonical,
+          totalDurationSeconds: scanResult.totalDurationSeconds,
+          totalLessons: scanResult.totalLessons,
+          lastScannedAt: new Date().toISOString(),
+          status: 'READY',
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(courses.id, courseId))
+        .run()
+
+      // b. Re-sync sections
+      tx.delete(courseSections).where(eq(courseSections.courseId, courseId)).run()
+
+      const sectionIdMap = new Map<string, string>()
+      for (const sec of scanResult.sections) {
+        sectionIdMap.set(sec.relativePath, sec.id)
+      }
+
+      for (const sec of scanResult.sections) {
+        const parentId = sec.parentRelativePath ? sectionIdMap.get(sec.parentRelativePath) : null
+        tx.insert(courseSections)
+          .values({
+            id: sec.id,
+            courseId,
+            parentSectionId: parentId ?? null,
+            name: sec.name,
+            relativePath: sec.relativePath,
+            sortOrder: sec.sortOrder,
+          })
+          .run()
+      }
+
+      // c. Check existing files that are not in scanned path
+      for (const existingFile of currentFiles) {
+        if (!scannedPathSet.has(existingFile.relativePath)) {
+          const matchingScanned = scanResult.files.find(
+            (f) => f.fingerprint && f.fingerprint === existingFile.fingerprint
+          )
+
+          if (matchingScanned) {
+            tx.update(courseFiles)
+              .set({
+                relativePath: matchingScanned.relativePath,
+                fileName: matchingScanned.fileName,
+                sectionId: matchingScanned.sectionRelativePath
+                  ? sectionIdMap.get(matchingScanned.sectionRelativePath) ?? null
+                  : null,
+                availabilityStatus: 'AVAILABLE',
+              })
+              .where(eq(courseFiles.id, existingFile.id))
+              .run()
+            filesUpdated++
+          } else {
+            tx.update(courseFiles)
+              .set({ availabilityStatus: 'MISSING' })
+              .where(eq(courseFiles.id, existingFile.id))
+              .run()
+            filesRemoved++
+          }
+        }
+      }
+
+      // d. Process scanned files: update existing or insert new
+      for (const scanned of scanResult.files) {
+        const existingFile = fileByPath.get(scanned.relativePath)
+        const secId = scanned.sectionRelativePath
+          ? sectionIdMap.get(scanned.sectionRelativePath) ?? null
+          : null
+
+        if (existingFile) {
+          tx.update(courseFiles)
+            .set({
+              fileSize: scanned.fileSize,
+              modifiedAt: scanned.modifiedAt,
+              fingerprint: scanned.fingerprint,
+              availabilityStatus: 'AVAILABLE',
+              sectionId: secId,
+            })
+            .where(eq(courseFiles.id, existingFile.id))
+            .run()
+
+          if (scanned.isLesson) {
+            tx.update(lessons)
+              .set({
+                sectionId: secId,
+                ...(scanned.lessonDuration ? { durationSeconds: scanned.lessonDuration } : {}),
+              })
+              .where(eq(lessons.fileId, existingFile.id))
+              .run()
+          }
+          filesUpdated++
+        } else {
+          const moved = scanned.fingerprint ? fileByFingerprint.get(scanned.fingerprint) : null
+          if (!moved) {
+            const newFileId = scanned.id
+            tx.insert(courseFiles)
+              .values({
+                id: newFileId,
+                courseId,
+                sectionId: secId,
+                relativePath: scanned.relativePath,
+                fileName: scanned.fileName,
+                fileType: scanned.fileType,
+                fileSize: scanned.fileSize,
+                modifiedAt: scanned.modifiedAt,
+                fingerprint: scanned.fingerprint,
+                availabilityStatus: 'AVAILABLE',
+              })
+              .run()
+
+            if (scanned.isLesson) {
+              tx.insert(lessons)
+                .values({
+                  id: randomUUID(),
+                  courseId,
+                  sectionId: secId,
+                  fileId: newFileId,
+                  title: scanned.lessonTitle || scanned.fileName,
+                  durationSeconds: scanned.lessonDuration || 0,
+                  sortOrder: scanned.sortOrder || 1,
+                  isPlayable: scanned.isPlayable ?? true,
+                })
+                .run()
+            }
+            filesUpdated++
+          }
+        }
+      }
+
+      // e. Record import job
+      tx.insert(importJobs)
+        .values({
+          id: randomUUID(),
+          courseId,
+          status: 'COMPLETED',
+          filesIndexed: scanResult.files.length,
+          filesUpdated,
+          filesRemoved,
+          completedAt: new Date().toISOString(),
+        })
+        .run()
+    })
+
+    logger.info({ courseId, newRootPath: canonical, filesUpdated, filesRemoved }, 'Course relocation complete')
     return this.courseRepo.findById(courseId)!
   }
 }

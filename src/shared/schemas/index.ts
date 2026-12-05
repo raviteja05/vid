@@ -177,5 +177,122 @@ export const ReschedulePlanSchema = z.object({
 
 export type ReschedulePlanInput = z.infer<typeof ReschedulePlanSchema>
 
+// ==========================================
+// Phase 13: Backup & Restore Schemas
+// ==========================================
+
+export const CreateBackupSchema = z.object({
+  destinationFilePath: z.string().optional(),
+})
+
+export type CreateBackupInput = z.infer<typeof CreateBackupSchema>
+
+export const RestoreBackupSchema = z.object({
+  backupFilePath: z.string().min(1, 'Backup file path is required'),
+})
+
+export type RestoreBackupInput = z.infer<typeof RestoreBackupSchema>
+
+export const ExportJsonSchema = z.object({
+  destinationFilePath: z.string().optional(),
+})
+
+export type ExportJsonInput = z.infer<typeof ExportJsonSchema>
+
+export const ImportJsonSchema = z.object({
+  jsonFilePath: z.string().min(1, 'JSON file path is required'),
+})
+
+export type ImportJsonInput = z.infer<typeof ImportJsonSchema>
+
+export const ExportDataSchema = z.object({
+  version: z.number().default(1),
+  exportedAt: z.string().optional(),
+  courses: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        rootPath: z.string(),
+        description: z.string().nullable().optional(),
+        totalDurationSeconds: z.number().default(0),
+        totalLessons: z.number().default(0),
+      })
+    )
+    .default([]),
+  sections: z
+    .array(
+      z.object({
+        id: z.string(),
+        courseId: z.string(),
+        parentSectionId: z.string().nullable().optional(),
+        name: z.string(),
+        relativePath: z.string(),
+        sortOrder: z.number().default(0),
+      })
+    )
+    .default([]),
+  lessons: z
+    .array(
+      z.object({
+        id: z.string(),
+        courseId: z.string(),
+        sectionId: z.string().nullable().optional(),
+        title: z.string(),
+        durationSeconds: z.number().default(0),
+        sortOrder: z.number().default(0),
+      })
+    )
+    .optional()
+    .default([]),
+  notes: z
+    .array(
+      z.object({
+        id: z.string(),
+        lessonId: z.string(),
+        timestampSeconds: z.number().nullable().optional(),
+        content: z.string(),
+        createdAt: z.string().optional(),
+        updatedAt: z.string().optional(),
+      })
+    )
+    .default([]),
+  bookmarks: z
+    .array(
+      z.object({
+        id: z.string(),
+        lessonId: z.string(),
+        timestampSeconds: z.number(),
+        label: z.string(),
+        createdAt: z.string().optional(),
+      })
+    )
+    .default([]),
+  learningPlans: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        startDate: z.string(),
+        targetDate: z.string().nullable().optional(),
+        status: z.string().default('ACTIVE'),
+        createdAt: z.string().optional(),
+      })
+    )
+    .default([]),
+  availabilityRules: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        dayOfWeek: z.number(),
+        availableMinutes: z.number(),
+        isRestDay: z.boolean(),
+      })
+    )
+    .default([]),
+  settings: z.record(z.string()).default({}),
+})
+
+
 
 

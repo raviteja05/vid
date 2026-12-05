@@ -6,15 +6,19 @@ import type {
   CalculateWorkloadInput,
   ClearScheduleInput,
   CreateAssignmentInput,
+  CreateBackupInput,
   CreatePracticeTaskInput,
   DeleteTaskInput,
+  ExportJsonInput,
   GenerateScheduleInput,
   GetPlanStatusInput,
   GetScheduleInput,
   ImportCourseInput,
+  ImportJsonInput,
   RelocateCourseInput,
   RescanCourseInput,
   ReschedulePlanInput,
+  RestoreBackupInput,
   SaveLessonProgressInput,
   UpdateAssignmentInput,
   UpdateAvailabilityInput,
@@ -25,6 +29,7 @@ import type {
   AppSettings,
   Assignment,
   AvailabilityRule,
+  BackupInfo,
   CalendarScheduleData,
   Course,
   CourseDetails,
@@ -36,6 +41,7 @@ import type {
   LessonProgress,
   PracticeTask,
   ReschedulePreview,
+  RestoreResult,
   ScheduleEntry,
   SchedulePlanStatus,
   SystemInfo,
@@ -179,6 +185,26 @@ export const api: WindowApi = {
     },
     getTimeSeries: (days?: number): Promise<ApiResponse<DailyStudyRecord[]>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.ANALYTICS.GET_TIME_SERIES, days)
+    },
+  },
+  backup: {
+    createBackup: (input?: CreateBackupInput): Promise<ApiResponse<BackupInfo>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.CREATE, input)
+    },
+    restoreBackup: (input: RestoreBackupInput): Promise<ApiResponse<RestoreResult>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.RESTORE, input)
+    },
+    exportJson: (input?: ExportJsonInput): Promise<ApiResponse<{ filePath: string; count: number }>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.EXPORT_JSON, input)
+    },
+    importJson: (input: ImportJsonInput): Promise<ApiResponse<{ imported: boolean; courseCount: number }>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.IMPORT_JSON, input)
+    },
+    selectBackupPath: (): Promise<ApiResponse<string | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.SELECT_BACKUP_PATH)
+    },
+    selectRestoreFile: (): Promise<ApiResponse<string | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BACKUP.SELECT_RESTORE_FILE)
     },
   },
 }

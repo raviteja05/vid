@@ -359,6 +359,83 @@ export interface ReschedulePreview {
   explanation: string
 }
 
+// ==========================================
+// Phase 13: Backup, Restore & Relocation Types
+// ==========================================
+
+export interface BackupInfo {
+  backupPath: string
+  sizeBytes: number
+  createdAt: string
+}
+
+export interface RestoreResult {
+  success: boolean
+  restoredFrom: string
+  preRestoreBackupPath?: string
+  restoredAt: string
+}
+
+export interface ExportData {
+  version: number
+  exportedAt: string
+  courses: Array<{
+    id: string
+    title: string
+    rootPath: string
+    description?: string | null
+    totalDurationSeconds: number
+    totalLessons: number
+  }>
+  sections: Array<{
+    id: string
+    courseId: string
+    parentSectionId?: string | null
+    name: string
+    relativePath: string
+    sortOrder: number
+  }>
+  lessons?: Array<{
+    id: string
+    courseId: string
+    sectionId?: string | null
+    title: string
+    durationSeconds: number
+    sortOrder: number
+  }>
+  notes: Array<{
+    id: string
+    lessonId: string
+    timestampSeconds?: number | null
+    content: string
+    createdAt: string
+    updatedAt: string
+  }>
+  bookmarks: Array<{
+    id: string
+    lessonId: string
+    timestampSeconds: number
+    label: string
+    createdAt: string
+  }>
+  learningPlans: Array<{
+    id: string
+    title: string
+    startDate: string
+    targetDate?: string | null
+    status: string
+    createdAt: string
+  }>
+  availabilityRules: Array<{
+    id?: string
+    dayOfWeek: number
+    availableMinutes: number
+    isRestDay: boolean
+  }>
+  settings: Record<string, string>
+}
+
+
 
 
 
