@@ -7,6 +7,7 @@ import {
   CreateAssignmentSchema,
   CreateBackupSchema,
   CreatePracticeTaskSchema,
+  DeleteCourseSchema,
   DeleteTaskSchema,
   ExportJsonSchema,
   GenerateScheduleSchema,
@@ -18,6 +19,7 @@ import {
   RelocateCourseSchema,
   RescanCourseSchema,
   ReschedulePlanSchema,
+  ResetCourseSchema,
   RestoreBackupSchema,
   SaveLessonProgressSchema,
   UpdateAssignmentSchema,
@@ -274,16 +276,40 @@ export function registerIpcHandlers(db: AppDatabase): void {
   })
 
   // COURSE: DELETE
-  ipcMain.handle(IPC_CHANNELS.COURSE.DELETE, async (_event, courseId: unknown): Promise<ApiResponse<boolean>> => {
-    if (typeof courseId !== 'string') {
+  ipcMain.handle(IPC_CHANNELS.COURSE.DELETE, async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+    const rawId = typeof input === 'string' ? input : (input as { courseId?: string })?.courseId
+    const parseResult = DeleteCourseSchema.safeParse({ courseId: rawId })
+    if (!parseResult.success) {
       return {
         success: false,
-        error: { code: 'VALIDATION_ERROR', message: 'courseId must be a string' },
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid courseId format' },
       }
     }
     try {
-      const deleted = courseRepo.deleteCourse(courseId)
+      const deleted = courseRepo.deleteCourse(parseResult.data.courseId)
       return { success: true, data: deleted }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { success: false, error: { code: 'DB_ERROR', message } }
+    }
+  })
+
+  // COURSE: RESET
+  ipcMain.handle(IPC_CHANNELS.COURSE.RESET, async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+    const rawId = typeof input === 'string' ? input : (input as { courseId?: string })?.courseId
+    const parseResult = ResetCourseSchema.safeParse({ courseId: rawId })
+    if (!parseResult.success) {
+      return {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid courseId format' },
+      }
+    }
+    try {
+      const reset = courseRepo.resetCourse(parseResult.data.courseId)
+      if (!reset) {
+        return { success: false, error: { code: 'NOT_FOUND', message: 'Course not found' } }
+      }
+      return { success: true, data: true }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       return { success: false, error: { code: 'DB_ERROR', message } }

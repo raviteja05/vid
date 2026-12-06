@@ -65,6 +65,7 @@ describe('PracticeView Component', () => {
         getCourseDetails: vi.fn(),
         rescanCourse: vi.fn(),
         deleteCourse: vi.fn(),
+        resetCourse: vi.fn(),
         relocateCourse: vi.fn(),
       },
       practice: {

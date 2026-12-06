@@ -19,6 +19,18 @@ export const RelocateCourseSchema = z.object({
 
 export type RelocateCourseInput = z.infer<typeof RelocateCourseSchema>
 
+export const ResetCourseSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+})
+
+export type ResetCourseInput = z.infer<typeof ResetCourseSchema>
+
+export const DeleteCourseSchema = z.object({
+  courseId: z.string().uuid('Invalid course ID format'),
+})
+
+export type DeleteCourseInput = z.infer<typeof DeleteCourseSchema>
+
 export const SaveLessonProgressSchema = z.object({
   courseId: z.string().uuid('Invalid course ID format'),
   lessonId: z.string().uuid('Invalid lesson ID format'),

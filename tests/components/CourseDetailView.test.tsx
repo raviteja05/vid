@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { CourseDetailView } from '../../src/renderer/src/features/courses/CourseDetailView'
 import type { CourseDetails } from '../../src/shared/types'
 
@@ -109,6 +109,14 @@ describe('CourseDetailView Component', () => {
           success: true,
           data: mockDetails.course,
         }),
+        resetCourse: vi.fn().mockResolvedValue({
+          success: true,
+          data: true,
+        }),
+        deleteCourse: vi.fn().mockResolvedValue({
+          success: true,
+          data: true,
+        }),
       },
       app: {
         ...window.api?.app,
@@ -161,5 +169,50 @@ describe('CourseDetailView Component', () => {
     fireEvent.click(openBtn)
 
     expect(window.api.app.openExternal).toHaveBeenCalled()
+  })
+
+  it('opens reset modal and confirms restarting course', async () => {
+    render(<CourseDetailView courseId="course-1" onBack={onBackMock} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Modern React Architecture')).toBeInTheDocument()
+    })
+
+    const resetBtn = screen.getByTestId('reset-course-button')
+    fireEvent.click(resetBtn)
+
+    const modal = screen.getByTestId('reset-course-modal')
+    expect(modal).toBeInTheDocument()
+    expect(within(modal).getByRole('heading', { name: /restart course/i })).toBeInTheDocument()
+
+    const confirmBtn = screen.getByTestId('confirm-reset-button')
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(window.api.course.resetCourse).toHaveBeenCalledWith({ courseId: 'course-1' })
+    })
+  })
+
+  it('opens delete modal and confirms removing course', async () => {
+    render(<CourseDetailView courseId="course-1" onBack={onBackMock} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Modern React Architecture')).toBeInTheDocument()
+    })
+
+    const deleteBtn = screen.getByTestId('delete-course-button')
+    fireEvent.click(deleteBtn)
+
+    const modal = screen.getByTestId('delete-course-modal')
+    expect(modal).toBeInTheDocument()
+    expect(within(modal).getByRole('heading', { name: /remove course/i })).toBeInTheDocument()
+
+    const confirmBtn = screen.getByTestId('confirm-delete-button')
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(window.api.course.deleteCourse).toHaveBeenCalledWith('course-1')
+      expect(onBackMock).toHaveBeenCalled()
+    })
   })
 })

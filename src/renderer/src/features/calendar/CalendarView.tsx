@@ -852,7 +852,9 @@ export const CalendarView: React.FC = () => {
                               className={`font-semibold ${
                                 entry.status === 'COMPLETED'
                                   ? 'text-emerald-400'
-                                  : 'text-amber-400'
+                                  : entry.status === 'MISSED'
+                                    ? 'text-rose-400'
+                                    : 'text-purple-400'
                               }`}
                             >
                               {entry.status}
@@ -942,7 +944,9 @@ export const CalendarView: React.FC = () => {
                         className={`text-xs px-2 py-0.5 rounded font-semibold ${
                           entry.status === 'COMPLETED'
                             ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                            : entry.status === 'MISSED'
+                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
                         }`}
                       >
                         {entry.status}

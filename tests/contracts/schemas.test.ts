@@ -16,6 +16,8 @@ import {
   UpdatePracticeTaskSchema,
   CalculateWorkloadSchema,
   ReschedulePlanSchema,
+  ResetCourseSchema,
+  DeleteCourseSchema,
 } from '../../src/shared/schemas'
 
 describe('Zod Contracts & Schemas Validation', () => {
@@ -179,5 +181,19 @@ describe('Zod Contracts & Schemas Validation', () => {
       strategy: 'INVALID_STRATEGY',
     }
     expect(ReschedulePlanSchema.safeParse(invalidStrategy).success).toBe(false)
+  })
+
+  it('validates ResetCourseSchema and DeleteCourseSchema correctly', () => {
+    const valid = { courseId: '123e4567-e89b-12d3-a456-426614174000' }
+    const invalid = { courseId: 'not-a-uuid' }
+    const missing = {}
+
+    expect(ResetCourseSchema.safeParse(valid).success).toBe(true)
+    expect(ResetCourseSchema.safeParse(invalid).success).toBe(false)
+    expect(ResetCourseSchema.safeParse(missing).success).toBe(false)
+
+    expect(DeleteCourseSchema.safeParse(valid).success).toBe(true)
+    expect(DeleteCourseSchema.safeParse(invalid).success).toBe(false)
+    expect(DeleteCourseSchema.safeParse(missing).success).toBe(false)
   })
 })

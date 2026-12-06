@@ -34,6 +34,7 @@ import type {
   CreateAssignmentInput,
   CreateBackupInput,
   CreatePracticeTaskInput,
+  DeleteCourseInput,
   DeleteTaskInput,
   ExportJsonInput,
   GenerateScheduleInput,
@@ -44,6 +45,7 @@ import type {
   RelocateCourseInput,
   RescanCourseInput,
   ReschedulePlanInput,
+  ResetCourseInput,
   RestoreBackupInput,
   SaveLessonProgressInput,
   UpdateAssignmentInput,
@@ -66,6 +68,7 @@ export const IPC_CHANNELS = {
     GET_DETAILS: 'course:get-details',
     RESCAN: 'course:rescan',
     DELETE: 'course:delete',
+    RESET: 'course:reset',
     RELOCATE: 'course:relocate',
   },
   LESSON: {
@@ -142,7 +145,8 @@ export interface WindowApi {
     getCourse: (courseId: string) => Promise<ApiResponse<Course | null>>
     getCourseDetails: (courseId: string) => Promise<ApiResponse<CourseDetails | null>>
     rescanCourse: (input: RescanCourseInput) => Promise<ApiResponse<Course>>
-    deleteCourse: (courseId: string) => Promise<ApiResponse<boolean>>
+    deleteCourse: (courseId: string | DeleteCourseInput) => Promise<ApiResponse<boolean>>
+    resetCourse: (input: ResetCourseInput | { courseId: string }) => Promise<ApiResponse<boolean>>
     relocateCourse: (input: RelocateCourseInput) => Promise<ApiResponse<Course>>
   }
   lesson: {

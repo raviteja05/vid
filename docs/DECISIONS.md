@@ -163,7 +163,7 @@
      - Preserve completed sessions; reallocate selected-plan missed and pending work in chronological order, carrying only unfinished minutes and retaining task IDs.
      - Evaluate learning debt: total unfinished planned minutes prior to reference date.
      - Support 3 distinct recovery strategies:
-       - `AUTO_REALLOCATE`: Replan missed and pending work from the current local time at normal capacity; preserve the target date and report whether it will be met.
+       - `AUTO_REALLOCATE`: Replan missed and pending work across future study days at normal capacity (advancing past today if today has missed sessions or its study window has elapsed); preserve the target date and report whether it will be met.
        - `EXTEND_DEADLINE`: Replan at normal capacity and extend the target only when projected completion requires it.
        - `INCREASE_CAPACITY`: Apply the selected extra minutes per active study day; preserve the target date and report deadline feasibility and minimum extra pace.
   2. Implement atomic reschedule persistence in `ScheduleRepository.applyReschedulePlan()` replacing scheduled entries and updating `learning_plans.target_date` inside a SQLite transaction.
@@ -211,5 +211,24 @@
   4. Configure Electron Builder in `package.json` for Windows NSIS and portable targets with `asarUnpack` for native `better-sqlite3` binaries.
   5. Validate the complete 18 Critical Acceptance Cases covering nested folders, overlapping imports, crash recovery, watch interval seeking guards, and large library scaling.
 - **Consequences**: Production-ready offline learning hub exhibiting sub-200ms query latency, zero security vulnerabilities, and verified packaging configurations.
+
+---
+
+## ADR-021: Atomic Course Progress Reset & Safe Course Removal
+- **Status**: Accepted
+- **Context**: Learners who complete a course or wish to restart their curriculum need a way to reset all progress and study schedule entries without losing the imported folder structure. Additionally, learners need a safe, non-destructive way to remove an imported course from the hub when they no longer wish to track it, without deleting actual video files from their disk.
+- **Decision**:
+  1. Implement `CourseRepository.resetCourse(courseId)` atomically within a SQLite transaction:
+     - Clear `lessonProgress`, `watchIntervals`, and `learningSessions` for the course.
+     - Reset `practiceTasks` to `PENDING` and `assignments` to `NOT_STARTED` (clearing `assignmentProgress`).
+     - Remove associated `scheduleEntries` and `learningPlans` for the course to allow fresh calendar plan generation.
+     - Retain course structure, sections, and files intact.
+  2. Implement `CourseRepository.deleteCourse(courseId)` atomically within a SQLite transaction:
+     - Remove associated `scheduleEntries` and `learningPlans`.
+     - Delete the course row, which cascades across sections, files, lessons, progress, tasks, assignments, notes, and bookmarks.
+     - Original video files on disk remain untouched.
+  3. Wire up Zod schemas (`ResetCourseSchema`, `DeleteCourseSchema`), typed IPC channels (`course:reset`, `course:delete`), and interactive UI confirmation modals in `CourseDetailView.tsx` and `CoursesView.tsx`.
+- **Consequences**: Safe, non-destructive course lifecycle operations with atomic database integrity and clear confirmation dialogs protecting against accidental loss of progress.
+
 
 

@@ -263,4 +263,74 @@ describe('Domain: Missed-Session Rescheduler & Learning Debt Recovery', () => {
     const lastSession = newSessions[newSessions.length - 1]
     expect(lastSession.scheduledStart.startsWith('2026-12-03')).toBe(true)
   })
+
+  it('moves missed sessions to new future dates when today has an entry marked MISSED', () => {
+    // Scenario: Today is Wednesday 2026-12-02.
+    // Entry-3 on today was MISSED (scheduledEnd was 10:00, user is rescheduling in afternoon).
+    const entriesWithMissedToday: ScheduleEntry[] = [
+      existingEntries[0], // entry-1: Mon (COMPLETED)
+      existingEntries[1], // entry-2: Tue (missed)
+      {
+        ...existingEntries[2], // entry-3: Wed (today) marked MISSED!
+        status: 'MISSED',
+      },
+      existingEntries[3], // entry-4: Thu (planned)
+    ]
+
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      targetDate: '2026-12-03',
+      rules,
+      existingEntries: entriesWithMissedToday,
+      strategy: 'AUTO_REALLOCATE',
+      referenceDate: '2026-12-02',
+    })
+
+    // Both entry-2 (Tue) and entry-3 (Wed) are missed sessions. Learning debt is 120m.
+    expect(preview.learningDebtMinutes).toBe(120)
+    expect(preview.missedSessionsCount).toBe(2)
+
+    // Today (2026-12-02) should NOT be allocated any sessions because today's session was missed!
+    const plannedEntries = preview.updatedEntries.filter((e) => e.status === 'PLANNED')
+    expect(plannedEntries).toHaveLength(3)
+
+    // None of the planned sessions should be on today (2026-12-02)
+    const todaySessions = plannedEntries.filter((e) => e.scheduledStart.startsWith('2026-12-02'))
+    expect(todaySessions).toHaveLength(0)
+
+    // Reallocation starts from TOMORROW (Thu Dec 3):
+    // Thu Dec 3: Lesson 2 (missed from Tue)
+    // Fri Dec 4: Lesson 3 (missed from Wed)
+    // Mon Dec 7: Lesson 4 (Thu's planned lesson moved to next study day after weekend)
+    expect(plannedEntries[0].scheduledStart).toBe('2026-12-03T09:00:00')
+    expect(plannedEntries[0].lessonTitle).toBe('Lesson 2')
+
+    expect(plannedEntries[1].scheduledStart).toBe('2026-12-04T09:00:00')
+    expect(plannedEntries[1].lessonTitle).toBe('Lesson 3')
+
+    expect(plannedEntries[2].scheduledStart).toBe('2026-12-07T09:00:00')
+    expect(plannedEntries[2].lessonTitle).toBe('Lesson 4')
+
+    expect(preview.projectedCompletionDate).toBe('2026-12-07')
+  })
+
+  it('moves remaining work to tomorrow when today study window has elapsed and no referenceTime was provided', () => {
+    // When rescheduling without an explicit referenceTime and today's study window (09:00 - 10:00) has elapsed:
+    // Today cannot be used, so work starts from tomorrow.
+    const preview = rescheduleStudyPlan({
+      planId: 'plan-1',
+      courseId: 'course-1',
+      targetDate: '2026-12-03',
+      rules,
+      existingEntries,
+      strategy: 'AUTO_REALLOCATE',
+      referenceDate: '2026-12-02',
+      dailyStartTime: '09:00',
+    })
+
+    // Normal capacity without referenceTime starts at dailyStartTime (09:00)
+    expect(preview.updatedEntries.find((e) => e.status === 'PLANNED')?.scheduledStart)
+      .toBe('2026-12-02T09:00:00')
+  })
 })

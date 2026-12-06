@@ -414,8 +414,9 @@ export function calculateScheduleStatus(
       }
     }
 
-    // Past entries (strictly before today) that were not completed count as learning debt
-    if (entryDateStr < todayStr && !isCompleted) {
+    // Past entries (strictly before today or marked as MISSED) that were not completed count as learning debt
+    const isMissed = entry.status === 'MISSED' || (entryDateStr < todayStr && !isCompleted)
+    if (isMissed && !isCompleted) {
       const remainingUnfinished = Math.max(
         0,
         entry.estimatedMinutes - (entry.actualMinutes ?? 0)

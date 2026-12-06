@@ -7,6 +7,7 @@ import {
   Clock,
   Play,
   RotateCw,
+  RotateCcw,
   Trash2,
   ListTree,
 } from 'lucide-react'
@@ -111,6 +112,29 @@ export const CoursesView: React.FC = () => {
     }
   }
 
+  const handleReset = async (courseId: string, title: string) => {
+    if (
+      !confirm(
+        `Are you sure you want to restart "${title}"? This will reset all watch progress, practice tasks, assignments, and clear the learning calendar for this course.`
+      )
+    ) {
+      return
+    }
+
+    try {
+      const res = await window.api.course.resetCourse({ courseId })
+      if (res.success) {
+        setStatusMessage({ type: 'success', message: `Reset progress and calendar for "${title}".` })
+        await loadCourses()
+      } else {
+        setStatusMessage({ type: 'error', message: `Reset failed: ${res.error?.message}` })
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setStatusMessage({ type: 'error', message: `Reset error: ${msg}` })
+    }
+  }
+
   const handleDelete = async (courseId: string, title: string) => {
     if (!confirm(`Are you sure you want to remove "${title}" from your library? Original course files on your computer will NOT be deleted.`)) {
       return
@@ -208,9 +232,18 @@ export const CoursesView: React.FC = () => {
                       <RotateCw className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      onClick={() => handleReset(course.id, course.title)}
+                      title="Restart Course & Reset Calendar"
+                      className="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg hover:bg-slate-800 transition-colors"
+                      data-testid={`reset-course-${course.id}`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
                       onClick={() => handleDelete(course.id, course.title)}
                       title="Remove Course from Library"
                       className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800 transition-colors"
+                      data-testid={`delete-course-${course.id}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

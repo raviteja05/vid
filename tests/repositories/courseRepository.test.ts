@@ -130,4 +130,130 @@ describe('CourseRepository and Hierarchy Cascade', () => {
     expect(relocated).not.toBeNull()
     expect(relocated?.rootPath).toBe('E:\\NewPath\\Java')
   })
+
+  it('resets course progress, watch intervals, tasks, assignments, and study calendar', () => {
+    const courseId = 'c-reset'
+    courseRepo.createCourse({
+      id: courseId,
+      title: 'Course to Reset',
+      rootPath: 'D:\\Courses\\Reset',
+    })
+
+    sectionRepo.createBatch([
+      { id: 'sec-reset', courseId, name: 'Section 1', relativePath: 'sec-1', sortOrder: 1 },
+    ])
+    fileRepo.createBatch([
+      {
+        id: 'f-reset',
+        courseId,
+        sectionId: 'sec-reset',
+        relativePath: 'sec-1/v.mp4',
+        fileName: 'v.mp4',
+        fileType: 'VIDEO',
+        fileSize: 1024,
+        modifiedAt: new Date().toISOString(),
+      },
+    ])
+    lessonRepo.createBatch([
+      { id: 'l-reset', courseId, sectionId: 'sec-reset', fileId: 'f-reset', title: 'Lesson 1', durationSeconds: 600, sortOrder: 1 },
+    ])
+
+    // Add progress
+    sqlite
+      .prepare(`INSERT INTO lesson_progress (id, lesson_id, course_id, completed, completion_percentage, last_position_seconds) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run('lp-1', 'l-reset', courseId, 1, 100, 600)
+
+    // Add watch interval
+    sqlite
+      .prepare(`INSERT INTO watch_intervals (id, lesson_id, start_seconds, end_seconds) VALUES (?, ?, ?, ?)`)
+      .run('wi-1', 'l-reset', 0, 600)
+
+    // Add learning session
+    sqlite
+      .prepare(`INSERT INTO learning_sessions (id, course_id, lesson_id, started_at, active_seconds) VALUES (?, ?, ?, ?, ?)`)
+      .run('ls-1', courseId, 'l-reset', '2026-12-06T09:00:00Z', 600)
+
+    // Add practice task
+    sqlite
+      .prepare(`INSERT INTO practice_tasks (id, course_id, title, status) VALUES (?, ?, ?, ?)`)
+      .run('pt-1', courseId, 'Task 1', 'COMPLETED')
+
+    // Add assignment and assignment progress
+    sqlite
+      .prepare(`INSERT INTO assignments (id, course_id, title, status, completed_at) VALUES (?, ?, ?, ?, ?)`)
+      .run('a-1', courseId, 'Assignment 1', 'COMPLETED', new Date().toISOString())
+    sqlite
+      .prepare(`INSERT INTO assignment_progress (id, assignment_id, spent_minutes) VALUES (?, ?, ?)`)
+      .run('ap-1', 'a-1', 45)
+
+    // Add learning plan and schedule entry
+    sqlite
+      .prepare(`INSERT INTO learning_plans (id, title, status) VALUES (?, ?, ?)`)
+      .run('plan-reset', 'Study Plan for Reset', 'ACTIVE')
+    sqlite
+      .prepare(`INSERT INTO schedule_entries (id, plan_id, course_id, lesson_id, entry_type, scheduled_start, scheduled_end, estimated_minutes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('se-1', 'plan-reset', courseId, 'l-reset', 'LESSON', '2026-12-06T09:00:00', '2026-12-06T10:00:00', 60, 'COMPLETED')
+
+    // Perform Reset
+    const reset = courseRepo.resetCourse(courseId)
+    expect(reset).toBe(true)
+
+    // Course and hierarchy still exist
+    expect(courseRepo.findById(courseId)).not.toBeNull()
+    expect(lessonRepo.findByCourseId(courseId)).toHaveLength(1)
+
+    // Progress and watch intervals are cleared
+    const progress = sqlite.prepare('SELECT * FROM lesson_progress WHERE course_id = ?').all(courseId)
+    expect(progress).toHaveLength(0)
+
+    const intervals = sqlite.prepare('SELECT * FROM watch_intervals WHERE lesson_id = ?').all('l-reset')
+    expect(intervals).toHaveLength(0)
+
+    const sessions = sqlite.prepare('SELECT * FROM learning_sessions WHERE course_id = ?').all(courseId)
+    expect(sessions).toHaveLength(0)
+
+    // Practice tasks are reset to PENDING
+    const task = sqlite.prepare('SELECT status FROM practice_tasks WHERE id = ?').get('pt-1') as { status: string }
+    expect(task.status).toBe('PENDING')
+
+    // Assignments are reset to NOT_STARTED, progress deleted
+    const assignment = sqlite.prepare('SELECT status, completed_at FROM assignments WHERE id = ?').get('a-1') as { status: string; completed_at: string | null }
+    expect(assignment.status).toBe('NOT_STARTED')
+    expect(assignment.completed_at).toBeNull()
+
+    const assignProg = sqlite.prepare('SELECT * FROM assignment_progress WHERE assignment_id = ?').all('a-1')
+    expect(assignProg).toHaveLength(0)
+
+    // Learning plans and schedule entries are removed
+    const entries = sqlite.prepare('SELECT * FROM schedule_entries WHERE course_id = ?').all(courseId)
+    expect(entries).toHaveLength(0)
+
+    const plan = sqlite.prepare('SELECT * FROM learning_plans WHERE id = ?').get('plan-reset')
+    expect(plan).toBeUndefined()
+  })
+
+  it('cleans up learning plans and schedule entries when deleting course', () => {
+    const courseId = 'c-del-plan'
+    courseRepo.createCourse({
+      id: courseId,
+      title: 'Course with Plan',
+      rootPath: 'D:\\Courses\\Plan',
+    })
+
+    sqlite
+      .prepare(`INSERT INTO learning_plans (id, title, status) VALUES (?, ?, ?)`)
+      .run('plan-del', 'Study Plan to Delete', 'ACTIVE')
+    sqlite
+      .prepare(`INSERT INTO schedule_entries (id, plan_id, course_id, entry_type, scheduled_start, scheduled_end, estimated_minutes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('se-del', 'plan-del', courseId, 'LESSON', '2026-12-06T09:00:00', '2026-12-06T10:00:00', 60, 'PLANNED')
+
+    const deleted = courseRepo.deleteCourse(courseId)
+    expect(deleted).toBe(true)
+
+    expect(courseRepo.findById(courseId)).toBeNull()
+    const entries = sqlite.prepare('SELECT * FROM schedule_entries WHERE course_id = ?').all(courseId)
+    expect(entries).toHaveLength(0)
+    const plan = sqlite.prepare('SELECT * FROM learning_plans WHERE id = ?').get('plan-del')
+    expect(plan).toBeUndefined()
+  })
 })

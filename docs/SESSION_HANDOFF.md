@@ -1,8 +1,28 @@
 # Personal Learning Hub - Session Handoff Document
 
 ## 1. Session Status
-- **Current Phase**: Phase 13 & Phase 14
-- **Status**: **ALL 14 PHASES COMPLETED**. Project is feature-complete, security-hardened, and release-packaged.
+- **Current Phase**: Course Reset & Removal Enhancements
+- **Status**: **ALL 14 PHASES COMPLETED + ENHANCEMENTS DELIVERED**.
+
+## 1.0 Latest Implementation: Course Reset & Course Removal
+- Implemented atomic course progress reset (`CourseRepository.resetCourse`): clears lesson progress, watch intervals, active learning sessions, resets practice tasks to `PENDING` and assignments to `NOT_STARTED` (clearing assignment progress), and deletes associated `schedule_entries` and `learning_plans` so the calendar study plan can be cleanly regenerated.
+- Implemented safe course removal (`CourseRepository.deleteCourse`): cleans up associated `schedule_entries` and `learning_plans`, then cascades deletion across sections, files, lessons, progress, tasks, assignments, notes, and bookmarks. Physical video files on disk remain untouched.
+- Registered Zod schemas (`ResetCourseSchema`, `DeleteCourseSchema`) in `src/shared/schemas/index.ts` and IPC channels (`course:reset`, `course:delete`) in `src/shared/contracts/index.ts` and `src/main/ipc/registerIpc.ts`.
+- Added interactive UI controls and confirmation dialog modals with destructive-action safeguards in `CourseDetailView.tsx` ("Restart Course" & "Remove Course") and quick action buttons with confirmation prompts in `CoursesView.tsx`.
+- Automated test coverage:
+  - `tests/repositories/courseRepository.test.ts` (5 tests): verifies hierarchy cascading, root relocation, atomic course reset, and learning plan cleanup on deletion.
+  - `tests/contracts/schemas.test.ts` (13 tests): verifies UUID validation for reset and deletion.
+  - `tests/components/CourseDetailView.test.tsx` (5 tests): verifies reset and delete confirmation modals, API invocation, and navigation back.
+  - `tests/components/CoursesView.test.tsx` (3 tests): verifies course cards render reset and remove buttons and trigger API calls.
+- Validation: all 13 schema tests passed, 5 repository tests passed, 8 component tests passed, `npm run typecheck` passed, `npm run build` passed, and `npx electron . --test-launch` succeeded.
+
+## 1.1 Latest Follow-up: Rescheduling Shift to Future Study Dates
+- Fixed an issue where selecting reschedule allocated missed work back onto the current date at local time instead of adjusting sessions to new dates, causing them to stay on the same day and immediately become marked MISSED/delayed again once time elapsed.
+- In `rescheduler.ts`, when today already has a session marked `MISSED` or when today's daily study window has elapsed, reallocation advances to the next available active study day (tomorrow or later), ensuring all remaining sessions are shifted forward to new dates with updated projected completion and deadline calculations.
+- In `scheduler.ts`, updated `calculateScheduleStatus` to include entries with `status === 'MISSED'` in `learningDebtMinutes`.
+- In `CalendarView.tsx`, distinguished session badges so `MISSED` is styled in alert rose (`bg-rose-500/10 text-rose-400`), `PLANNED` in purple, and `COMPLETED` in emerald.
+- Added regression tests in `tests/domain/rescheduler.test.ts` verifying that missed sessions and subsequent pending work are shifted to new future dates.
+- Validation: all domain tests (79 tests) passed; calendar and reschedule dialog component tests passed (9 tests); repository rescheduling tests passed (2 tests); critical acceptance tests passed (18 tests); `npm run typecheck` passed; `npm run build` passed.
 
 ## 1.1 Latest Follow-up: Player Fullscreen
 - Player fullscreen expands to the app viewport immediately, even when Chromium's fullscreen request is unavailable or rejected.
@@ -161,4 +181,9 @@
 
 ## 5. Release Readiness & Continuation
 
-All planned milestones (Phases 1 through 14) are fully implemented and verified. The repository is ready for production distribution.
+All planned milestones (Phases 1 through 14) are implemented and verified.
+
+### Status Summary
+- **Course Reset Feature (Restart Course & Calendar)**: Completed & verified.
+- **Remove Imported Course Feature**: Completed & verified.
+- The application is feature-complete, verified, and ready for use.

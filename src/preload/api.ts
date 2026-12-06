@@ -8,6 +8,7 @@ import type {
   CreateAssignmentInput,
   CreateBackupInput,
   CreatePracticeTaskInput,
+  DeleteCourseInput,
   DeleteTaskInput,
   ExportJsonInput,
   GenerateScheduleInput,
@@ -18,6 +19,7 @@ import type {
   RelocateCourseInput,
   RescanCourseInput,
   ReschedulePlanInput,
+  ResetCourseInput,
   RestoreBackupInput,
   SaveLessonProgressInput,
   UpdateAssignmentInput,
@@ -82,8 +84,12 @@ export const api: WindowApi = {
     rescanCourse: (input: RescanCourseInput): Promise<ApiResponse<Course>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RESCAN, input)
     },
-    deleteCourse: (courseId: string): Promise<ApiResponse<boolean>> => {
-      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.DELETE, courseId)
+    deleteCourse: (input: string | DeleteCourseInput): Promise<ApiResponse<boolean>> => {
+      const payload = typeof input === 'string' ? { courseId: input } : input
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.DELETE, payload)
+    },
+    resetCourse: (input: ResetCourseInput | { courseId: string }): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RESET, input)
     },
     relocateCourse: (input: RelocateCourseInput): Promise<ApiResponse<Course>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RELOCATE, input)

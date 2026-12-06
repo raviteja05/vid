@@ -16,6 +16,10 @@ import {
   Circle,
   ExternalLink,
   Search,
+  RotateCcw,
+  Trash2,
+  AlertTriangle,
+  X,
 } from 'lucide-react'
 import type { CourseDetails, CourseSectionDetail, CourseFile, Lesson } from '@shared/types'
 import { useNavigationStore } from '../../stores/navigationStore'
@@ -33,6 +37,10 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
   const [resourceCategory, setResourceCategory] = useState<string>('ALL')
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({})
   const [actionNotification, setActionNotification] = useState<string | null>(null)
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
+  const [isResetting, setIsResetting] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const openPlayer = useNavigationStore((s) => s.openPlayer)
 
@@ -107,6 +115,44 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       setActionNotification(`Rescan error: ${msg}`)
+    }
+  }
+
+  const handleResetCourse = async () => {
+    setIsResetting(true)
+    try {
+      const res = await window.api.course.resetCourse({ courseId })
+      if (res.success) {
+        setActionNotification('Course progress, practice tasks, and calendar schedule have been reset.')
+        setIsResetConfirmOpen(false)
+        await loadDetails()
+        setTimeout(() => setActionNotification(null), 4000)
+      } else {
+        setActionNotification(`Reset failed: ${res.error?.message}`)
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setActionNotification(`Reset error: ${msg}`)
+    } finally {
+      setIsResetting(false)
+    }
+  }
+
+  const handleDeleteCourse = async () => {
+    setIsDeleting(true)
+    try {
+      const res = await window.api.course.deleteCourse(courseId)
+      if (res.success) {
+        setIsDeleteConfirmOpen(false)
+        onBack()
+      } else {
+        setActionNotification(`Remove failed: ${res.error?.message}`)
+        setIsDeleting(false)
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setActionNotification(`Remove error: ${msg}`)
+      setIsDeleting(false)
     }
   }
 
@@ -299,17 +345,34 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={handleRescan}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
+              data-testid="rescan-course-button"
             >
               <RotateCw className="w-3.5 h-3.5 text-purple-400" />
               <span>Rescan</span>
             </button>
             <button
+              onClick={() => setIsResetConfirmOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-950/40 text-amber-300 text-xs font-semibold border border-amber-500/30 transition-colors"
+              data-testid="reset-course-button"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+              <span>Restart Course</span>
+            </button>
+            <button
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-rose-300 text-xs font-semibold border border-rose-500/30 transition-colors"
+              data-testid="delete-course-button"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+              <span>Remove Course</span>
+            </button>
+            <button
               onClick={() => openPlayer(courseId)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
             >
               <Play className="w-3.5 h-3.5 fill-white" />
               <span>Start Learning</span>
@@ -483,6 +546,120 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
               No resource attachments matching filter.
             </div>
           )}
+        </div>
+      )}
+
+      {/* Reset Progress Confirmation Modal */}
+      {isResetConfirmOpen && (
+        <div
+          data-testid="reset-course-modal"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl relative">
+            <button
+              onClick={() => setIsResetConfirmOpen(false)}
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                <RotateCcw className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white tracking-tight">Restart Course</h3>
+                <p className="text-xs text-slate-400">Reset progress and learning schedule</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This will reset all lesson completion progress, active learning sessions, practice tasks, assignments, and remove any active or scheduled learning plans for <strong className="text-white">&quot;{details.course.title}&quot;</strong> so you can restart from scratch.
+            </p>
+
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[11px] text-amber-300 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <span>Your downloaded video files and resources on disk will NOT be affected.</span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                disabled={isResetting}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleResetCourse}
+                disabled={isResetting}
+                data-testid="confirm-reset-button"
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-semibold text-white shadow-lg shadow-amber-600/30 transition-all flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isResetting ? 'Resetting...' : 'Confirm Restart'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Course Confirmation Modal */}
+      {isDeleteConfirmOpen && (
+        <div
+          data-testid="delete-course-modal"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl relative">
+            <button
+              onClick={() => setIsDeleteConfirmOpen(false)}
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white tracking-tight">Remove Course</h3>
+                <p className="text-xs text-slate-400">Remove from library and hub</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to remove <strong className="text-white">&quot;{details.course.title}&quot;</strong> from your library? All associated hub progress, practice tasks, assignments, notes, and study schedules will be permanently deleted.
+            </p>
+
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-[11px] text-rose-300 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <span>Original course files on your computer will NOT be deleted from disk.</span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsDeleteConfirmOpen(false)}
+                disabled={isDeleting}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteCourse}
+                disabled={isDeleting}
+                data-testid="confirm-delete-button"
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-semibold text-white shadow-lg shadow-rose-600/30 transition-all flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Removing...' : 'Remove Course'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

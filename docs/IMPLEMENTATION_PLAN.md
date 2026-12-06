@@ -419,4 +419,20 @@
 ## Project Status: ALL 14 PHASES COMPLETED
 Personal Learning Hub is fully implemented, hardened, and verified ready for production release!
 
+---
+
+## Completed Enhancements: Course Management (Reset & Removal)
+- [x] Course Reset (Restart Course & Calendar):
+  - IPC contract `course:reset` taking `{ courseId: string }`.
+  - Atomically resets lesson progress, watch intervals, and learning sessions for the course.
+  - Resets associated practice tasks (`PENDING`) and assignments (`NOT_STARTED`) and removes assignment progress.
+  - Clears active/completed learning plans and schedule entries tied to the course, allowing fresh calendar schedule generation.
+  - UI action with confirmation modal in `CourseDetailView.tsx` and quick action in `CoursesView.tsx`.
+- [x] Course Removal (Delete Imported Course):
+  - IPC contract `course:delete` taking `{ courseId: string }` or string ID.
+  - Deletes the course row via SQLite cascading deletion (removing sections, files, lessons, progress, notes, bookmarks, tasks, assignments).
+  - Cleans up associated learning plans and schedule entries.
+  - UI action with confirmation modal in `CoursesView.tsx` and `CourseDetailView.tsx`.
+  - Automated test coverage in `tests/repositories/courseRepository.test.ts`, `tests/contracts/schemas.test.ts`, `tests/components/CourseDetailView.test.tsx`, and `tests/components/CoursesView.test.tsx`.
+
 

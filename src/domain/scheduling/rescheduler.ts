@@ -113,6 +113,9 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
 
   const learningDebtHours = Math.round((learningDebtMinutes / 60) * 10) / 10
   const missedSessionsCount = pastMissedEntries.length
+  const hasTodayMissedSessions = pastMissedEntries.some(
+    (entry) => entry.scheduledStart.slice(0, 10) === todayStr
+  )
 
   // Build rule map
   const ruleMap = new Map<number, AvailabilityRule>()
@@ -189,20 +192,32 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
       const dateStr = formatIsoDate(checkDate)
       const dayRule = ruleMap.get(checkDate.getDay())
       if (dayRule && isStudyDay(dayRule)) {
-        const earliestStart =
-          dateStr === todayStr ? notBeforeMinutes : defaultDailyStartMinutes
-        const pointer = Math.max(
-          earliestStart,
-          latestPreservedEndByDate.get(dateStr) ?? 0
-        )
-        const timeRoom = Math.max(0, 24 * 60 - pointer)
-        if (timeRoom > 0) {
-          studyDaysCount++
-          const usedMinutes = preservedMinutesByDate.get(dateStr) ?? 0
-          availableMinutes += Math.min(
-            Math.max(0, dayRule.availableMinutes - usedMinutes),
-            timeRoom
+        const isTodayUnusable =
+          dateStr === todayStr &&
+          (hasTodayMissedSessions ||
+            (!referenceTime &&
+              notBeforeMinutes >= defaultDailyStartMinutes + dayRule.availableMinutes))
+
+        if (!isTodayUnusable) {
+          const earliestStart =
+            dateStr === todayStr ? notBeforeMinutes : defaultDailyStartMinutes
+          const pointer = Math.max(
+            earliestStart,
+            latestPreservedEndByDate.get(dateStr) ?? 0
           )
+          const windowEnd =
+            referenceTime && dateStr === todayStr
+              ? pointer + Math.max(0, dayRule.availableMinutes - (preservedMinutesByDate.get(dateStr) ?? 0))
+              : defaultDailyStartMinutes + dayRule.availableMinutes
+          const timeRoom = Math.max(0, windowEnd - pointer)
+          if (timeRoom > 0) {
+            studyDaysCount++
+            const usedMinutes = preservedMinutesByDate.get(dateStr) ?? 0
+            availableMinutes += Math.min(
+              Math.max(0, dayRule.availableMinutes - usedMinutes),
+              timeRoom
+            )
+          }
         }
       }
       checkDate = addDays(checkDate, 1)
@@ -225,18 +240,44 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
     const baseCapacity = dayRule && isStudyDay(dayRule) ? dayRule.availableMinutes : 0
     const increasedCapacity =
       strategy === 'INCREASE_CAPACITY' ? effectiveExtraDailyMinutes : 0
+    const totalCapacity = baseCapacity + increasedCapacity
     const usedMinutes = preservedMinutesByDate.get(dateStr) ?? 0
+
+    // If this day is todayStr and today already had a missed session, today's capacity is spent
+    if (dateStr === todayStr && hasTodayMissedSessions) {
+      return {
+        pointer: defaultDailyStartMinutes,
+        remaining: 0,
+      }
+    }
+
+    // If referenceTime was not explicitly passed and today's study window has elapsed
+    if (dateStr === todayStr && !referenceTime) {
+      const windowEnd = defaultDailyStartMinutes + totalCapacity
+      if (earliestStartMinutes >= windowEnd) {
+        return {
+          pointer: defaultDailyStartMinutes,
+          remaining: 0,
+        }
+      }
+    }
+
     const pointer = Math.max(
       defaultDailyStartMinutes,
       earliestStartMinutes,
       latestPreservedEndByDate.get(dateStr) ?? 0
     )
 
+    const windowEnd =
+      referenceTime && dateStr === todayStr
+        ? pointer + Math.max(0, totalCapacity - usedMinutes)
+        : defaultDailyStartMinutes + totalCapacity
+
     return {
       pointer,
       remaining: Math.min(
-        Math.max(0, baseCapacity + increasedCapacity - usedMinutes),
-        Math.max(0, 24 * 60 - pointer)
+        Math.max(0, totalCapacity - usedMinutes),
+        Math.max(0, windowEnd - pointer)
       ),
     }
   }
