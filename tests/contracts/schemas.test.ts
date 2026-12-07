@@ -18,6 +18,14 @@ import {
   ReschedulePlanSchema,
   ResetCourseSchema,
   DeleteCourseSchema,
+  ImportBookSchema,
+  SelectFileOptionsSchema,
+  CreateHighlightSchema,
+  HighlightColorSchema,
+  DeleteHighlightSchema,
+  CreateNoteSchema,
+  UpdateNoteSchema,
+  DeleteNoteSchema,
 } from '../../src/shared/schemas'
 
 describe('Zod Contracts & Schemas Validation', () => {
@@ -195,5 +203,62 @@ describe('Zod Contracts & Schemas Validation', () => {
     expect(DeleteCourseSchema.safeParse(valid).success).toBe(true)
     expect(DeleteCourseSchema.safeParse(invalid).success).toBe(false)
     expect(DeleteCourseSchema.safeParse(missing).success).toBe(false)
+  })
+
+  it('validates ImportBookSchema and SelectFileOptionsSchema correctly', () => {
+    expect(ImportBookSchema.safeParse({ filePath: 'C:\\Books\\CleanCode.pdf' }).success).toBe(true)
+    expect(ImportBookSchema.safeParse({ filePath: '' }).success).toBe(false)
+    expect(ImportBookSchema.safeParse({}).success).toBe(false)
+
+    expect(SelectFileOptionsSchema.safeParse({}).success).toBe(true)
+    expect(
+      SelectFileOptionsSchema.safeParse({ title: 'Pick PDF', extensions: ['pdf'] }).success
+    ).toBe(true)
+  })
+
+  it('validates Highlight schemas correctly', () => {
+    expect(HighlightColorSchema.safeParse('yellow').success).toBe(true)
+    expect(HighlightColorSchema.safeParse('coral').success).toBe(true)
+    expect(HighlightColorSchema.safeParse('purple').success).toBe(false)
+
+    expect(
+      CreateHighlightSchema.safeParse({
+        courseId: 'course-1',
+        lessonId: 'chap-1',
+        pageNumber: 5,
+        selectedText: 'Important concept',
+        color: 'green',
+      }).success
+    ).toBe(true)
+
+    // Missing selectedText or invalid page
+    expect(
+      CreateHighlightSchema.safeParse({
+        courseId: 'course-1',
+        pageNumber: 0,
+        selectedText: 'text',
+      }).success
+    ).toBe(false)
+
+    expect(DeleteHighlightSchema.safeParse({ id: 'hl-1' }).success).toBe(true)
+    expect(DeleteHighlightSchema.safeParse({ id: '' }).success).toBe(false)
+  })
+
+  it('validates Note schemas correctly', () => {
+    expect(
+      CreateNoteSchema.safeParse({
+        lessonId: 'chap-1',
+        timestampSeconds: 12,
+        content: 'Summary note',
+      }).success
+    ).toBe(true)
+
+    expect(CreateNoteSchema.safeParse({ lessonId: '', content: 'Summary' }).success).toBe(false)
+    expect(CreateNoteSchema.safeParse({ lessonId: 'chap-1', content: '' }).success).toBe(false)
+
+    expect(UpdateNoteSchema.safeParse({ id: 'n-1', content: 'Updated note' }).success).toBe(true)
+    expect(UpdateNoteSchema.safeParse({ id: 'n-1', content: '' }).success).toBe(false)
+
+    expect(DeleteNoteSchema.safeParse({ id: 'n-1' }).success).toBe(true)
   })
 })

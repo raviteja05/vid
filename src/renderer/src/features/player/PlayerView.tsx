@@ -21,6 +21,7 @@ import {
 import { useNavigationStore } from '../../stores/navigationStore'
 import { buildMediaUrl } from '@shared/contracts'
 import type { CourseDetails, CourseSectionDetail, Lesson } from '@shared/types'
+import { PdfReaderView } from './PdfReaderView'
 
 type PlayerLesson = Lesson & { completed?: boolean; progressPercentage?: number }
 
@@ -475,6 +476,18 @@ export const PlayerView: React.FC = () => {
           </button>
         )}
       </div>
+    )
+  }
+
+  // If this is a PDF Book, delegate to modern distraction-free PDF Reader View
+  if (courseDetails?.course.courseType === 'BOOK') {
+    return (
+      <PdfReaderView
+        courseDetails={courseDetails}
+        initialLessonId={selectedLessonId}
+        onBack={() => setCurrentTab('courses')}
+        onLessonCompleted={markLessonCompleted}
+      />
     )
   }
 

@@ -149,3 +149,46 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.4);
 }
+
+/* PDF Reader Text Layer & Highlight Overlays */
+.pdf-text-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  -webkit-user-select: text;
+  pointer-events: auto;
+}
+
+.pdf-text-layer span {
+  color: transparent !important;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(99, 102, 241, 0.35);
+}
+
+.highlight-yellow {
+  background-color: rgba(250, 204, 21, 0.4);
+}
+
+.highlight-green {
+  background-color: rgba(74, 222, 128, 0.35);
+}
+
+.highlight-blue {
+  background-color: rgba(96, 165, 250, 0.35);
+}
+
+.highlight-coral {
+  background-color: rgba(251, 113, 133, 0.35);
+}
+

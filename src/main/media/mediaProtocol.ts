@@ -1,6 +1,6 @@
 import { protocol, net } from 'electron'
 import { createReadStream, statSync, existsSync } from 'fs'
-import { join, resolve, extname, sep } from 'path'
+import { join, resolve, extname, sep, basename } from 'path'
 import { Readable } from 'stream'
 import { canonicalizePath } from '../filesystem/pathUtils'
 import type { CourseRepository } from '../../infrastructure/repositories/courseRepository'
@@ -15,6 +15,7 @@ const MIME_TYPES: Record<string, string> = {
   '.avi': 'video/x-msvideo',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
+  '.pdf': 'application/pdf',
 }
 
 /**
@@ -52,7 +53,19 @@ export function isPathAuthorized(courseRootPath: string, relativeFilePath: strin
 } {
   try {
     const canonicalRoot = canonicalizePath(courseRootPath)
-    // Resolve relative path against course root
+
+    if (existsSync(canonicalRoot)) {
+      const isFile = !statSync(canonicalRoot).isDirectory()
+      if (isFile) {
+        // If course root is a single file (like an imported PDF book)
+        const cleanRel = relativeFilePath.replace(/^[\\/]+/, '')
+        if (cleanRel === '' || cleanRel === basename(canonicalRoot) || cleanRel === '.') {
+          return { authorized: true, resolvedPath: canonicalRoot }
+        }
+      }
+    }
+
+    // Resolve relative path against course root directory
     const resolvedPath = resolve(canonicalRoot, relativeFilePath)
     const canonicalTarget = canonicalizePath(resolvedPath)
 

@@ -13,6 +13,7 @@ import {
   GenerateScheduleSchema,
   GetPlanStatusSchema,
   GetScheduleSchema,
+  ImportBookSchema,
   ImportCourseSchema,
   ImportJsonSchema,
   OpenExternalFileSchema,
@@ -22,9 +23,17 @@ import {
   ResetCourseSchema,
   RestoreBackupSchema,
   SaveLessonProgressSchema,
+  SelectFileOptionsSchema,
   UpdateAssignmentSchema,
   UpdateAvailabilitySchema,
   UpdatePracticeTaskSchema,
+  CreateHighlightSchema,
+  DeleteHighlightSchema,
+  ListHighlightsSchema,
+  CreateNoteSchema,
+  UpdateNoteSchema,
+  DeleteNoteSchema,
+  ListNotesSchema,
 } from '../../shared/schemas'
 import type {
   AnalyticsSummary,
@@ -32,6 +41,7 @@ import type {
   Assignment,
   AvailabilityRule,
   BackupInfo,
+  BookHighlight,
   CalendarScheduleData,
   Course,
   CourseSectionDetail,
@@ -41,6 +51,8 @@ import type {
   GamificationProfile,
   LearningPlan,
   LessonProgress,
+  Note,
+  NoteWithLesson,
   PracticeTask,
   ReschedulePreview,
   RestoreResult,
@@ -54,7 +66,9 @@ import type { AppDatabase } from '../database/connection'
 import {
   AnalyticsRepository,
   AvailabilityRepository,
+  BookHighlightRepository,
   CourseRepository,
+  NoteRepository,
   PracticeRepository,
   ProgressRepository,
   RewardRepository,
@@ -62,6 +76,7 @@ import {
   SettingsRepository,
 } from '../../infrastructure/repositories'
 import { CourseImportService } from '../services/courseImportService'
+import { BookImportService } from '../services/bookImportService'
 import { BackupService } from '../services/backupService'
 import { generateSchedule, formatIsoDate, type SchedulableLesson } from '../../domain/scheduling/scheduler'
 import { rescheduleStudyPlan } from '../../domain/scheduling/rescheduler'
@@ -76,7 +91,10 @@ export function registerIpcHandlers(db: AppDatabase): void {
   let practiceRepo = new PracticeRepository(db)
   let rewardRepo = new RewardRepository(db)
   let analyticsRepo = new AnalyticsRepository(db)
+  let highlightRepo = new BookHighlightRepository(db)
+  let noteRepo = new NoteRepository(db)
   let importService = new CourseImportService(db)
+  let bookImportService = new BookImportService(db)
 
   const backupService = new BackupService(db, (newDb) => {
     courseRepo = new CourseRepository(newDb)
@@ -87,7 +105,10 @@ export function registerIpcHandlers(db: AppDatabase): void {
     practiceRepo = new PracticeRepository(newDb)
     rewardRepo = new RewardRepository(newDb)
     analyticsRepo = new AnalyticsRepository(newDb)
+    highlightRepo = new BookHighlightRepository(newDb)
+    noteRepo = new NoteRepository(newDb)
     importService = new CourseImportService(newDb)
+    bookImportService = new BookImportService(newDb)
   })
 
   // APP: GET_INFO
@@ -126,6 +147,37 @@ export function registerIpcHandlers(db: AppDatabase): void {
       }
     }
   })
+
+  // APP: SELECT_FILE
+  ipcMain.handle(
+    IPC_CHANNELS.APP.SELECT_FILE,
+    async (_event, input?: unknown): Promise<ApiResponse<string | null>> => {
+      const parsed = SelectFileOptionsSchema.safeParse(input ?? {})
+      const title = parsed.success ? parsed.data.title || 'Select File' : 'Select File'
+      const extensions = parsed.success && parsed.data.extensions ? parsed.data.extensions : ['pdf']
+
+      try {
+        const result = await dialog.showOpenDialog({
+          title,
+          filters: [{ name: 'Document Files', extensions }],
+          properties: ['openFile'],
+        })
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return { success: true, data: null }
+        }
+
+        return { success: true, data: result.filePaths[0] }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to open file dialog')
+        return {
+          success: false,
+          error: { code: 'DIALOG_ERROR', message },
+        }
+      }
+    }
+  )
 
   // APP: OPEN_EXTERNAL
   ipcMain.handle(IPC_CHANNELS.APP.OPEN_EXTERNAL, async (_event, input: unknown): Promise<ApiResponse<void>> => {
@@ -208,6 +260,30 @@ export function registerIpcHandlers(db: AppDatabase): void {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       logger.error({ error: message }, 'Course import failed')
+      return { success: false, error: { code: 'IMPORT_FAILED', message } }
+    }
+  })
+
+  // BOOK: IMPORT
+  ipcMain.handle(IPC_CHANNELS.BOOK.IMPORT, async (_event, input: unknown): Promise<ApiResponse<Course>> => {
+    const parseResult = ImportBookSchema.safeParse(input)
+    if (!parseResult.success) {
+      return {
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid book file path',
+          details: parseResult.error.format(),
+        },
+      }
+    }
+
+    try {
+      const course = await bookImportService.importBook(parseResult.data.filePath)
+      return { success: true, data: course }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      logger.error({ error: message }, 'Book import failed')
       return { success: false, error: { code: 'IMPORT_FAILED', message } }
     }
   })
@@ -527,6 +603,9 @@ export function registerIpcHandlers(db: AppDatabase): void {
           }
         }
 
+        const courseType = courseDetails.course.courseType
+        const courseTitle = courseDetails.course.title
+
         // Collect all lessons from sections hierarchy
         const allLessons: SchedulableLesson[] = []
         function collectLessons(sections: CourseSectionDetail[]) {
@@ -539,6 +618,10 @@ export function registerIpcHandlers(db: AppDatabase): void {
                 durationSeconds: l.durationSeconds,
                 sortOrder: l.sortOrder,
                 completed: l.completed ?? false,
+                courseType,
+                startPage: l.startPage,
+                endPage: l.endPage,
+                pageCount: l.pageCount,
               })
             }
             if (sec.subsections && sec.subsections.length > 0) {
@@ -556,7 +639,8 @@ export function registerIpcHandlers(db: AppDatabase): void {
 
         const generated = generateSchedule({
           courseId,
-          courseTitle: courseDetails.course.title,
+          courseTitle,
+          courseType,
           planTitle,
           lessons: lessonsToSchedule,
           rules,
@@ -576,8 +660,12 @@ export function registerIpcHandlers(db: AppDatabase): void {
           generated.entries.map((e) => ({
             courseId: e.courseId,
             courseTitle: e.courseTitle,
+            courseType: e.courseType,
             lessonId: e.lessonId,
             lessonTitle: e.lessonTitle,
+            startPage: e.startPage,
+            endPage: e.endPage,
+            pageCount: e.pageCount,
             taskId: e.taskId,
             entryType: e.entryType,
             scheduledStart: e.scheduledStart,
@@ -691,6 +779,7 @@ export function registerIpcHandlers(db: AppDatabase): void {
           planId,
           courseId: activePlan.courseId ?? '',
           courseTitle: activePlan.courseTitle,
+          courseType: activePlan.courseType,
           targetDate: newTargetDate ?? activePlan.targetDate,
           rules,
           existingEntries: scheduleData.entries,
@@ -740,6 +829,7 @@ export function registerIpcHandlers(db: AppDatabase): void {
           planId,
           courseId: activePlan.courseId ?? '',
           courseTitle: activePlan.courseTitle,
+          courseType: activePlan.courseType,
           targetDate: newTargetDate ?? activePlan.targetDate,
           rules,
           existingEntries: scheduleData.entries,
@@ -1097,6 +1187,209 @@ export function registerIpcHandlers(db: AppDatabase): void {
         const message = err instanceof Error ? err.message : String(err)
         logger.error({ error: message }, 'Failed to get analytics time series')
         return { success: false, error: { code: 'ANALYTICS_ERROR', message } }
+      }
+    }
+  )
+
+  // ==========================================
+  // HIGHLIGHTS & NOTES IPC HANDLERS
+  // ==========================================
+
+  // HIGHLIGHT: LIST_BY_COURSE
+  ipcMain.handle(
+    IPC_CHANNELS.HIGHLIGHT.LIST_BY_COURSE,
+    async (_event, input: unknown): Promise<ApiResponse<BookHighlight[]>> => {
+      const parseResult = ListHighlightsSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid list highlights input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const highlights = highlightRepo.listByCourse(parseResult.data.courseId, parseResult.data.pageNumber)
+        return { success: true, data: highlights }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to list book highlights')
+        return { success: false, error: { code: 'HIGHLIGHT_ERROR', message } }
+      }
+    }
+  )
+
+  // HIGHLIGHT: CREATE
+  ipcMain.handle(
+    IPC_CHANNELS.HIGHLIGHT.CREATE,
+    async (_event, input: unknown): Promise<ApiResponse<BookHighlight>> => {
+      const parseResult = CreateHighlightSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid create highlight input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const highlight = highlightRepo.create(parseResult.data)
+
+        // Automatic Note Capture: If lessonId is present, automatically capture a note
+        if (highlight.lessonId) {
+          try {
+            noteRepo.create({
+              lessonId: highlight.lessonId,
+              timestampSeconds: highlight.pageNumber,
+              content: highlight.selectedText,
+            })
+          } catch (noteErr) {
+            logger.warn({ error: noteErr }, 'Failed to automatically capture note for highlight')
+          }
+        }
+
+        return { success: true, data: highlight }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to create highlight')
+        return { success: false, error: { code: 'HIGHLIGHT_ERROR', message } }
+      }
+    }
+  )
+
+  // HIGHLIGHT: DELETE
+  ipcMain.handle(
+    IPC_CHANNELS.HIGHLIGHT.DELETE,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      const parseResult = DeleteHighlightSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid delete highlight input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const deleted = highlightRepo.delete(parseResult.data.id)
+        return { success: true, data: deleted }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to delete highlight')
+        return { success: false, error: { code: 'HIGHLIGHT_ERROR', message } }
+      }
+    }
+  )
+
+  // NOTE: LIST_BY_COURSE
+  ipcMain.handle(
+    IPC_CHANNELS.NOTE.LIST_BY_COURSE,
+    async (_event, input: unknown): Promise<ApiResponse<NoteWithLesson[]>> => {
+      const parseResult = ListNotesSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid list notes input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const notesList = noteRepo.listByCourse(parseResult.data.courseId)
+        return { success: true, data: notesList }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to list notes')
+        return { success: false, error: { code: 'NOTE_ERROR', message } }
+      }
+    }
+  )
+
+  // NOTE: CREATE
+  ipcMain.handle(
+    IPC_CHANNELS.NOTE.CREATE,
+    async (_event, input: unknown): Promise<ApiResponse<Note>> => {
+      const parseResult = CreateNoteSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid create note input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const note = noteRepo.create(parseResult.data)
+        return { success: true, data: note }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to create note')
+        return { success: false, error: { code: 'NOTE_ERROR', message } }
+      }
+    }
+  )
+
+  // NOTE: UPDATE
+  ipcMain.handle(
+    IPC_CHANNELS.NOTE.UPDATE,
+    async (_event, input: unknown): Promise<ApiResponse<Note>> => {
+      const parseResult = UpdateNoteSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid update note input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const updated = noteRepo.update(parseResult.data.id, parseResult.data.content)
+        if (!updated) {
+          return { success: false, error: { code: 'NOT_FOUND', message: 'Note not found' } }
+        }
+        return { success: true, data: updated }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to update note')
+        return { success: false, error: { code: 'NOTE_ERROR', message } }
+      }
+    }
+  )
+
+  // NOTE: DELETE
+  ipcMain.handle(
+    IPC_CHANNELS.NOTE.DELETE,
+    async (_event, input: unknown): Promise<ApiResponse<boolean>> => {
+      const parseResult = DeleteNoteSchema.safeParse(input)
+      if (!parseResult.success) {
+        return {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid delete note input',
+            details: parseResult.error.format(),
+          },
+        }
+      }
+      try {
+        const deleted = noteRepo.delete(parseResult.data.id)
+        return { success: true, data: deleted }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        logger.error({ error: message }, 'Failed to delete note')
+        return { success: false, error: { code: 'NOTE_ERROR', message } }
       }
     }
   )

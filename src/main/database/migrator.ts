@@ -245,6 +245,47 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    version: 2,
+    name: '002_books_and_highlights',
+    up: (db) => {
+      // 1. Add course_type to courses
+      const courseCols = db.prepare(`PRAGMA table_info(courses)`).all() as { name: string }[]
+      if (!courseCols.some((c) => c.name === 'course_type')) {
+        db.exec(`ALTER TABLE courses ADD COLUMN course_type TEXT NOT NULL DEFAULT 'VIDEO';`)
+      }
+
+      // 2. Add start_page, end_page, page_count to lessons
+      const lessonCols = db.prepare(`PRAGMA table_info(lessons)`).all() as { name: string }[]
+      if (!lessonCols.some((c) => c.name === 'start_page')) {
+        db.exec(`ALTER TABLE lessons ADD COLUMN start_page INTEGER;`)
+      }
+      if (!lessonCols.some((c) => c.name === 'end_page')) {
+        db.exec(`ALTER TABLE lessons ADD COLUMN end_page INTEGER;`)
+      }
+      if (!lessonCols.some((c) => c.name === 'page_count')) {
+        db.exec(`ALTER TABLE lessons ADD COLUMN page_count INTEGER;`)
+      }
+
+      // 3. Create book_highlights table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS book_highlights (
+          id TEXT PRIMARY KEY,
+          course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+          lesson_id TEXT REFERENCES lessons(id) ON DELETE CASCADE,
+          page_number INTEGER NOT NULL,
+          selected_text TEXT NOT NULL,
+          color TEXT NOT NULL DEFAULT 'yellow',
+          rects_json TEXT,
+          note_text TEXT,
+          created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+          updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+        );
+        CREATE INDEX IF NOT EXISTS idx_book_highlights_course ON book_highlights(course_id, page_number);
+        CREATE INDEX IF NOT EXISTS idx_book_highlights_lesson ON book_highlights(lesson_id);
+      `)
+    },
+  },
 ]
 
 export function runMigrations(db: Database.Database): void {

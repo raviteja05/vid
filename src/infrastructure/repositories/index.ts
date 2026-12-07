@@ -10,3 +10,6 @@ export * from './availabilityRepository'
 export * from './scheduleRepository'
 export * from './practiceRepository'
 export * from './analyticsRepository'
+export * from './bookHighlightRepository'
+export * from './noteRepository'
+

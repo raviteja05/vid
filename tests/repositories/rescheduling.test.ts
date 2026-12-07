@@ -24,6 +24,7 @@ describe('ScheduleRepository Rescheduling SQLite Integration', () => {
         title TEXT NOT NULL,
         root_path TEXT NOT NULL UNIQUE,
         description TEXT,
+        course_type TEXT NOT NULL DEFAULT 'VIDEO',
         total_duration_seconds REAL NOT NULL DEFAULT 0,
         total_lessons INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'READY',
@@ -40,7 +41,10 @@ describe('ScheduleRepository Rescheduling SQLite Integration', () => {
         title TEXT NOT NULL,
         duration_seconds REAL NOT NULL DEFAULT 0,
         sort_order INTEGER NOT NULL DEFAULT 0,
-        is_playable INTEGER NOT NULL DEFAULT 1
+        is_playable INTEGER NOT NULL DEFAULT 1,
+        start_page INTEGER,
+        end_page INTEGER,
+        page_count INTEGER
       );
 
       CREATE TABLE lesson_progress (

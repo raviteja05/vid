@@ -6,6 +6,28 @@ import { PlayerView } from '../../src/renderer/src/features/player/PlayerView'
 import { useNavigationStore } from '../../src/renderer/src/stores/navigationStore'
 import type { CourseDetails } from '../../src/shared/types'
 
+vi.mock('pdfjs-dist', () => {
+  const fakeDoc = {
+    numPages: 30,
+    getPage: vi.fn().mockResolvedValue({
+      getViewport: vi.fn().mockReturnValue({ width: 600, height: 800 }),
+      render: vi.fn().mockReturnValue({ promise: Promise.resolve() }),
+    }),
+  }
+  const getDocumentMock = vi.fn().mockImplementation(() => ({
+    promise: Promise.resolve(fakeDoc),
+  }))
+  return {
+    __esModule: true,
+    default: {
+      getDocument: (...args: any[]) => getDocumentMock(...args),
+      GlobalWorkerOptions: { workerSrc: '' },
+    },
+    getDocument: (...args: any[]) => getDocumentMock(...args),
+    GlobalWorkerOptions: { workerSrc: '' },
+  }
+})
+
 const mockDetails: CourseDetails = {
   course: {
     id: 'course-p5',
@@ -65,6 +87,15 @@ const mockDetails: CourseDetails = {
 describe('PlayerView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      fillRect: vi.fn(),
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      scale: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+    }) as any
 
     useNavigationStore.setState({
       currentTab: 'player',
@@ -269,5 +300,75 @@ describe('PlayerView Component', () => {
         delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen
       }
     }
+  })
+
+  it('renders PdfReaderView when courseType is BOOK', async () => {
+    const mockBookDetails: CourseDetails = {
+      course: {
+        id: 'book-course',
+        title: 'Pragmatic Programmer',
+        rootPath: 'C:\\Books\\Pragmatic.pdf',
+        courseType: 'BOOK',
+        totalDurationSeconds: 3600,
+        totalLessons: 1,
+        completedLessons: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+        lastScannedAt: '2026-01-01',
+        status: 'READY',
+      },
+      sections: [
+        {
+          id: 'sec-book',
+          courseId: 'book-course',
+          parentSectionId: null,
+          name: 'Chapters',
+          relativePath: '',
+          sortOrder: 1,
+          totalDurationSeconds: 3600,
+          lessons: [
+            {
+              id: 'l-book-1',
+              courseId: 'book-course',
+              fileId: 'f-book-1',
+              title: 'A Pragmatic Philosophy',
+              durationSeconds: 3600,
+              sortOrder: 1,
+              isPlayable: true,
+              relativePath: 'Pragmatic.pdf',
+              startPage: 1,
+              endPage: 30,
+              pageCount: 30,
+            },
+          ],
+          files: [],
+          subsections: [],
+        },
+      ],
+      rootFiles: [],
+      progressSummary: {
+        totalLessons: 1,
+        completedLessons: 0,
+        completionPercentage: 0,
+      },
+    }
+
+    useNavigationStore.setState({
+      selectedCourseId: 'book-course',
+      selectedLessonId: 'l-book-1',
+    })
+
+    vi.mocked(window.api.course.getCourseDetails).mockResolvedValue({
+      success: true,
+      data: mockBookDetails,
+    })
+
+    render(<PlayerView />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pdf-reader-view')).toBeInTheDocument()
+      expect(screen.getByText('Pragmatic Programmer')).toBeInTheDocument()
+      expect(screen.getByText('A Pragmatic Philosophy')).toBeInTheDocument()
+    })
   })
 })

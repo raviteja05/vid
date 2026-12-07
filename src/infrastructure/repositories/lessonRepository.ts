@@ -77,6 +77,9 @@ export class LessonRepository {
       durationSeconds?: number
       sortOrder?: number
       isPlayable?: boolean
+      startPage?: number | null
+      endPage?: number | null
+      pageCount?: number | null
     }>
   ): void {
     if (newLessons.length === 0) return
@@ -93,6 +96,9 @@ export class LessonRepository {
           durationSeconds: l.durationSeconds ?? 0,
           sortOrder: l.sortOrder ?? 0,
           isPlayable: l.isPlayable ?? true,
+          startPage: l.startPage ?? null,
+          endPage: l.endPage ?? null,
+          pageCount: l.pageCount ?? null,
         })
         .run()
     }

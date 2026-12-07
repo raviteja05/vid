@@ -9,6 +9,7 @@ export const courses = sqliteTable(
     title: text('title').notNull(),
     rootPath: text('root_path').notNull().unique(),
     description: text('description'),
+    courseType: text('course_type').notNull().default('VIDEO'), // 'VIDEO' | 'BOOK'
     totalDurationSeconds: real('total_duration_seconds').notNull().default(0),
     totalLessons: integer('total_lessons').notNull().default(0),
     status: text('status').notNull().default('READY'), // 'READY', 'INDEXING', 'ERROR', 'MISSING'
@@ -77,6 +78,9 @@ export const lessons = sqliteTable(
     durationSeconds: real('duration_seconds').notNull().default(0),
     sortOrder: integer('sort_order').notNull().default(0),
     isPlayable: integer('is_playable', { mode: 'boolean' }).notNull().default(true),
+    startPage: integer('start_page'),
+    endPage: integer('end_page'),
+    pageCount: integer('page_count'),
   },
   (table) => ({
     courseOrderIdx: index('idx_lessons_course_order').on(table.courseId, table.sortOrder),
@@ -322,3 +326,26 @@ export const schemaMigrations = sqliteTable('schema_migrations', {
   version: integer('version').primaryKey(),
   appliedAt: text('applied_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
 })
+
+// 23. book_highlights
+export const bookHighlights = sqliteTable(
+  'book_highlights',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    lessonId: text('lesson_id').references(() => lessons.id, { onDelete: 'cascade' }),
+    pageNumber: integer('page_number').notNull(),
+    selectedText: text('selected_text').notNull(),
+    color: text('color').notNull().default('yellow'),
+    rectsJson: text('rects_json'),
+    noteText: text('note_text'),
+    createdAt: text('created_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text('updated_at').notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => ({
+    coursePageIdx: index('idx_book_highlights_course').on(table.courseId, table.pageNumber),
+    lessonIdx: index('idx_book_highlights_lesson').on(table.lessonId),
+  })
+)

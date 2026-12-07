@@ -39,6 +39,7 @@ import {
   addDays,
   parseIsoDate,
 } from '../../../../domain/scheduling/scheduler'
+import { useNavigationStore } from '../../stores/navigationStore'
 
 type ViewMode = 'day' | 'week' | 'month'
 
@@ -69,6 +70,7 @@ function formatDateKey(date: Date): string {
 import { RescheduleDialog } from './RescheduleDialog'
 
 export const CalendarView: React.FC = () => {
+  const openPlayer = useNavigationStore((s) => s.openPlayer)
   const [currentDate, setCurrentDate] = useState<Date>(new Date())
   const [viewMode, setViewMode] = useState<ViewMode>('week')
   const [rules, setRules] = useState<AvailabilityRule[]>(getDefaultAvailabilityRules())
@@ -321,12 +323,15 @@ export const CalendarView: React.FC = () => {
   const feasibilityPreview = useMemo(() => {
     if (!selectedCourse) return null
     const duration = selectedCourse.totalDurationSeconds || 3600
+    const isBook = selectedCourse.courseType === 'BOOK'
     const mockLesson = {
       id: 'preview',
       courseId: selectedCourse.id,
       title: selectedCourse.title,
       durationSeconds: duration,
       sortOrder: 0,
+      courseType: selectedCourse.courseType,
+      pageCount: isBook ? Math.max(1, Math.round(duration / 120)) : undefined,
     }
     return analyzeFeasibility({
       lessons: [mockLesson],
@@ -517,6 +522,15 @@ export const CalendarView: React.FC = () => {
                 <h3 className="text-sm font-bold text-white tracking-tight">
                   {activePlan.title}
                 </h3>
+                {activePlan.courseType === 'BOOK' && (
+                  <span
+                    data-testid="plan-book-badge"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    <span>Book Plan</span>
+                  </span>
+                )}
                 {activePlan.courseTitle && (
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300">
                     {activePlan.courseTitle}
@@ -827,41 +841,67 @@ export const CalendarView: React.FC = () => {
                         </span>
                       </div>
                     ) : entries.length > 0 ? (
-                      entries.map((entry) => (
-                        <div
-                          key={entry.id}
-                          className="p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1 shadow-sm"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400">
-                              {entry.entryType}
-                            </span>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {entry.estimatedMinutes}m
-                            </span>
+                      entries.map((entry) => {
+                        const isBook = entry.courseType === 'BOOK' || entry.startPage != null
+                        return (
+                          <div
+                            key={entry.id}
+                            data-testid="schedule-session-card"
+                            onClick={() => openPlayer(entry.courseId, entry.lessonId || undefined)}
+                            className="p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1 shadow-sm cursor-pointer hover:border-purple-500/50 transition-colors"
+                            title="Click to open session in player"
+                          >
+                            <div className="flex items-center justify-between">
+                              {isBook ? (
+                                <span
+                                  data-testid="session-book-badge"
+                                  className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                >
+                                  <BookOpen className="w-2.5 h-2.5" />
+                                  <span>BOOK</span>
+                                </span>
+                              ) : (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400">
+                                  {entry.entryType}
+                                </span>
+                              )}
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                {entry.estimatedMinutes}m
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold text-slate-200 truncate">
+                              {entry.lessonTitle ?? entry.courseTitle ?? 'Scheduled Session'}
+                            </p>
+                            {isBook && entry.startPage != null && (
+                              <div className="flex items-center gap-1 text-[10px] text-amber-300/90 font-medium">
+                                <span data-testid="session-page-range">
+                                  p. {entry.startPage}
+                                  {entry.endPage && entry.endPage !== entry.startPage
+                                    ? `–${entry.endPage}`
+                                    : ''}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between text-[9px] text-slate-500">
+                              <span>
+                                {entry.scheduledStart.slice(11, 16)} -{' '}
+                                {entry.scheduledEnd.slice(11, 16)}
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  entry.status === 'COMPLETED'
+                                    ? 'text-emerald-400'
+                                    : entry.status === 'MISSED'
+                                      ? 'text-rose-400'
+                                      : 'text-purple-400'
+                                }`}
+                              >
+                                {entry.status}
+                              </span>
+                            </div>
                           </div>
-                          <p className="text-xs font-semibold text-slate-200 truncate">
-                            {entry.lessonTitle ?? entry.courseTitle ?? 'Scheduled Session'}
-                          </p>
-                          <div className="flex items-center justify-between text-[9px] text-slate-500">
-                            <span>
-                              {entry.scheduledStart.slice(11, 16)} -{' '}
-                              {entry.scheduledEnd.slice(11, 16)}
-                            </span>
-                            <span
-                              className={`font-semibold ${
-                                entry.status === 'COMPLETED'
-                                  ? 'text-emerald-400'
-                                  : entry.status === 'MISSED'
-                                    ? 'text-rose-400'
-                                    : 'text-purple-400'
-                              }`}
-                            >
-                              {entry.status}
-                            </span>
-                          </div>
-                        </div>
-                      ))
+                        )
+                      })
                     ) : (
                       <div className="p-2.5 rounded-lg border border-dashed border-slate-800/80 text-center my-auto">
                         <span className="text-[10px] text-slate-600 block">No sessions</span>
@@ -914,46 +954,73 @@ export const CalendarView: React.FC = () => {
 
             {getEntriesForDate(currentDate).length > 0 ? (
               <div className="space-y-3">
-                {getEntriesForDate(currentDate).map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 text-purple-400">
-                          {entry.entryType}
+                {getEntriesForDate(currentDate).map((entry) => {
+                  const isBook = entry.courseType === 'BOOK' || entry.startPage != null
+                  return (
+                    <div
+                      key={entry.id}
+                      data-testid="schedule-day-session-card"
+                      onClick={() => openPlayer(entry.courseId, entry.lessonId || undefined)}
+                      className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between cursor-pointer hover:border-purple-500/50 transition-colors"
+                      title="Click to open session in player"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          {isBook ? (
+                            <span
+                              data-testid="session-book-badge"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                            >
+                              <BookOpen className="w-3 h-3" />
+                              <span>BOOK</span>
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 text-purple-400">
+                              {entry.entryType}
+                            </span>
+                          )}
+                          {isBook && entry.startPage != null && (
+                            <span
+                              data-testid="session-page-range"
+                              className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20"
+                            >
+                              p. {entry.startPage}
+                              {entry.endPage && entry.endPage !== entry.startPage
+                                ? ` – ${entry.endPage}`
+                                : ''}
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-400">
+                            {entry.scheduledStart.slice(11, 16)} – {entry.scheduledEnd.slice(11, 16)}
+                          </span>
+                        </div>
+                        <h4 className="text-sm font-semibold text-white">
+                          {entry.lessonTitle ?? entry.courseTitle ?? 'Session'}
+                        </h4>
+                        {entry.courseTitle && entry.lessonTitle && (
+                          <p className="text-xs text-slate-400">{entry.courseTitle}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-slate-300">
+                          {entry.estimatedMinutes}m
                         </span>
-                        <span className="text-xs text-slate-400">
-                          {entry.scheduledStart.slice(11, 16)} – {entry.scheduledEnd.slice(11, 16)}
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded font-semibold ${
+                            entry.status === 'COMPLETED'
+                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                              : entry.status === 'MISSED'
+                                ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                                : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
+                          }`}
+                        >
+                          {entry.status}
                         </span>
                       </div>
-                      <h4 className="text-sm font-semibold text-white">
-                        {entry.lessonTitle ?? entry.courseTitle ?? 'Session'}
-                      </h4>
-                      {entry.courseTitle && entry.lessonTitle && (
-                        <p className="text-xs text-slate-400">{entry.courseTitle}</p>
-                      )}
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold text-slate-300">
-                        {entry.estimatedMinutes}m
-                      </span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded font-semibold ${
-                          entry.status === 'COMPLETED'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : entry.status === 'MISSED'
-                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                              : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
-                        }`}
-                      >
-                        {entry.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <div className="py-12 text-center space-y-2">
@@ -1130,7 +1197,7 @@ export const CalendarView: React.FC = () => {
                   )}
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.title} ({c.totalLessons} lessons)
+                      {c.title} ({c.courseType === 'BOOK' ? `Book • ${c.totalLessons} chapters` : `${c.totalLessons} lessons`})
                     </option>
                   ))}
                 </select>
@@ -1212,15 +1279,25 @@ export const CalendarView: React.FC = () => {
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Pace Needed</span>
+                      <span className="text-slate-500 block">
+                        {selectedCourse?.courseType === 'BOOK' ? 'Reading Pace' : 'Pace Needed'}
+                      </span>
                       <strong className="text-slate-200">
-                        {feasibilityPreview.dailyPaceMinutesNeeded ?? 0} m / study day
+                        {selectedCourse?.courseType === 'BOOK' && feasibilityPreview.dailyPacePagesNeeded
+                          ? `${feasibilityPreview.dailyPacePagesNeeded} p. / study day`
+                          : `${feasibilityPreview.dailyPaceMinutesNeeded ?? 0} m / study day`}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Projected Finish</span>
+                      <span className="text-slate-500 block">
+                        {selectedCourse?.courseType === 'BOOK' && feasibilityPreview.totalPages
+                          ? 'Total Pages'
+                          : 'Projected Finish'}
+                      </span>
                       <strong className="text-slate-200">
-                        {feasibilityPreview.projectedCompletionDate}
+                        {selectedCourse?.courseType === 'BOOK' && feasibilityPreview.totalPages
+                          ? `${feasibilityPreview.totalPages} pages`
+                          : feasibilityPreview.projectedCompletionDate}
                       </strong>
                     </div>
                   </div>

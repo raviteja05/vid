@@ -230,5 +230,105 @@
   3. Wire up Zod schemas (`ResetCourseSchema`, `DeleteCourseSchema`), typed IPC channels (`course:reset`, `course:delete`), and interactive UI confirmation modals in `CourseDetailView.tsx` and `CoursesView.tsx`.
 - **Consequences**: Safe, non-destructive course lifecycle operations with atomic database integrity and clear confirmation dialogs protecting against accidental loss of progress.
 
+---
+
+## ADR-017: Unified Book and Video Domain Modeling with Pure TypeScript PDF Chapter Extraction
+
+- **Status**: Accepted
+- **Context**: The user requested the ability to import PDF books, parse chapters, track reading completion similar to videos, view books in a reader-friendly view, schedule books on the study calendar, and highlight text with automatic note capturing.
+- **Decision**:
+  1. **Unified Domain Representation**: Model PDF books as first-class courses with `course_type = 'BOOK'` in the SQLite `courses` table. Each chapter is modeled as a `lesson` with `start_page`, `end_page`, `page_count`, and an estimated reading duration (120 seconds / 2 minutes per page).
+  2. **Zero-Breaking-Change Scheduling**: Because chapters are modeled as lessons with durations, they plug directly into the deterministic study scheduling engine (`generateSchedule`), availability budgets, pace projections, progress tracking, and gamification rewards without requiring a rewrite of existing domain logic.
+  3. **Pure TypeScript Outline Parser (`src/main/pdf/pdfParser.ts`)**: Implement an offline, zero-native-dependency PDF parser in Node that parses indirect PDF objects, resolves page trees, walks document Outlines/bookmarks, decodes UTF-16BE hex and literal strings, and maps chapters to start/end pages. Provide deterministic fallback chunking (20 pages/section) when outlines are absent.
+  4. **Media Protocol Extension**: Add `.pdf: 'application/pdf'` to `plh-media://` and update path authorization to permit streaming direct single-file book imports while maintaining traversal guards.
+  5. **Four-Phase Delivery**:
+     - Phase 15: PDF Book Import, Schema Extension & Chapter Parsing (Completed)
+     - Phase 16: PDF Reader Friendly View & Page-based Reading Progress (Completed)
+     - Phase 17: Text Highlighting & Automatic Book Notes Capture (Next Session)
+     - Phase 18: Book Calendar Scheduling & Unified Study Plans (Future Session)
+- **Consequences**: Fast, reliable book imports without native compilation requirements; immediate compatibility with the library view, progress tracker, and calendar scheduler.
+
+---
+
+## ADR-018: In-App PDF Reader Architecture, Zoom & Theme Handling, and Reading Progress Mapping
+
+- **Status**: Accepted
+- **Context**: Users need a reader-friendly PDF view with zoom, dark/light/sepia themes, chapter table of contents navigation, and progress tracking similar to video lessons.
+- **Decision**:
+  1. **In-App Canvas Rendering via PDF.js**:
+     - Use `pdfjs-dist` to render PDF pages onto an HTML5 `<canvas>` element inside a responsive viewport container.
+     - Implement responsive `fit-width` and `fit-page` zoom modes, with manual zoom adjustments from 50% to 250%.
+     - Cancel prior active render tasks when fast page turning occurs to eliminate `RenderingCancelledException` hazards.
+  2. **Page Navigation & Shortcuts**:
+     - Provide header controls for direct page number editing (`[ X ] / totalPages`) and Prev/Next buttons.
+     - Provide global keyboard navigation shortcuts (ArrowLeft/Right, PageUp/Down, Home/End, +/-) active only when user focus is outside inputs.
+  3. **Theme Modes**:
+     - Support 3 distinct reading themes: `dark` (slate-950 container, deep canvas shadow), `light` (crisp paper white canvas, soft shadow), and `sepia` (`#fdf6e2` warm canvas with soft contrast filter for low eye strain).
+  4. **Progress & Chapter Synchronization**:
+     - Store current read page in `lesson_progress.last_position_seconds` (mapping 1 page = 1 position unit, 120s watched duration).
+     - Automatically synchronize the active chapter in the sidebar as the user turns pages (`currentPage >= chapter.startPage && currentPage <= chapter.endPage`).
+     - Support auto-completion when chapter end page is reached or manual completion via "Mark Read" button, triggering idempotent XP rewards.
+  5. **Routing Integration**:
+     - `PlayerView.tsx` conditionally routes between video playback and `PdfReaderView` based on `courseDetails.course.courseType === 'BOOK'`, keeping the navigation store unified.
+- **Consequences**: Consistent, performant, distraction-free reading experience without external application dependencies.
+
+---
+
+## ADR-019: PDF Text Highlighting, Normalized Coordinate Overlays, and Automatic Book Notes Capture
+
+- **Status**: Accepted
+- **Context**: In Phase 17, learners reading books and PDF documents need the ability to select text natively, highlight passages in multiple colors, and automatically capture notes with page numbers and chapter metadata for review and study.
+- **Decision**:
+  1. **Selectable PDF Text Layer**:
+     - Overlay a transparent, pointer-active `.pdf-text-layer` precisely on top of the rendered PDF canvas matching canvas dimensions.
+     - Extract page text content via `page.getTextContent()` and render using `pdfjsLib.renderTextLayer` with resilient DOM fallback for test and non-bundled environments.
+  2. **Normalized Floating Highlight Toolbar & Coordinate Mapping**:
+     - On text layer `mouseup`, inspect `window.getSelection()`. Normalize all bounding client rects relative to the text layer element dimensions as fractional coordinates (`0.0` to `1.0`).
+     - Storing normalized coordinates in `rects_json` allows highlights to scale across all zoom levels (`fit-width`, `fit-page`, 50% - 250%) without distortion or drift.
+     - Present a floating highlight toolbar above the selection with 4 distinct color options: Yellow (`#facc15`), Green (`#4ade80`), Blue (`#38bdf8`), and Coral (`#fb7185`).
+  3. **Automatic Dual-Persistence & Note Synchronization**:
+     - When a highlight is created, persist the highlight record in `book_highlights` table.
+     - Concurrently and automatically create a record in `notes` table with the selected text, page number (stored in `timestamp_seconds`), and chapter reference (`lesson_id`).
+  4. **Sidebar Notes Panel**:
+     - Provide sidebar tab switching between Table of Contents (`Chapters`) and `Notes & Highlights`.
+     - Support full-text search across notes and chapter-level dropdown filtering.
+     - Each note card displays a page jump badge (`p. X`), chapter title, inline editing textarea, clipboard copy with visual feedback, and delete actions.
+     - Provide a manual "Add Note" modal for capturing custom summaries and thoughts for any page.
+- **Consequences**:
+  - Native text selection and multi-color highlighting feel fast and responsive.
+  - Zero breaking changes to existing video lesson note schemas; highlights and notes remain cleanly organized and accessible across study sessions.
+
+---
+
+## ADR-020: Book Calendar Scheduling, Reading Availability Budgets, and Unified Study Plans
+
+- **Status**: Accepted
+- **Context**: In Phase 18, learners need seamless calendar scheduling and deadline management for PDF books alongside video courses, with support for daily reading availability budgets, page-based pace calculation, Book badges and page ranges on timetable sessions, and automatic rescheduling of missed reading sessions.
+- **Decision**:
+  1. **Unified Scheduling Integration**:
+     - Extended `SchedulableLesson`, `ScheduledSessionOutput`, and `ScheduleEntry` to carry `courseType`, `startPage`, `endPage`, and `pageCount`.
+     - In `generateSchedule`, when book chapters exceed daily available session capacity, proportionally split chapters across consecutive sessions and compute sequential page intervals (e.g., Chapter 2 (30 pages) split into Part 1 (p. 21–30) and Part 2 (p. 31–50)).
+  2. **Page-Aware Feasibility & Deadline Forecasting**:
+     - Extended `analyzeFeasibility` to calculate `totalPages` and `dailyPacePagesNeeded` (`totalPages / studyDaysCount`) for book study plans.
+     - Feasibility reports and explanation text explicitly display total page counts and daily reading pace (e.g. `~20 pages/study day`).
+  3. **Repository Query Join & Zero-Migration Persistence**:
+     - Updated `AvailabilityRepository.getScheduleEntries` to join `courses.courseType` and `lessons.startPage, endPage, pageCount` onto schedule entries without altering the core `schedule_entries` SQLite schema.
+     - Updated `ScheduleRepository.getActivePlan` and `saveSchedulePlan` to propagate `courseType` onto learning plans and schedule sessions.
+  4. **Calendar Timetable Visualization**:
+     - `CalendarView.tsx`: Displays an amber "Book Plan" badge with `BookOpen` icon in the active plan status bar when `activePlan.courseType === 'BOOK'`.
+     - Displays distinct amber "BOOK" badge and formatted page ranges (e.g., `p. 1–25`) on both Week View and Day View timetable session cards.
+     - Clicking on any scheduled session card directly opens the lesson/chapter in the reader/player using `openPlayer(courseId, lessonId)`.
+     - Plan Generator Modal: Shows `(Book • X chapters)` in course select dropdown, and previews daily reading pace (pages/study day) and total book pages.
+  5. **Missed Reading Session Rescheduling**:
+     - Updated `rescheduleStudyPlan` in `src/domain/scheduling/rescheduler.ts` to preserve `courseType`, `startPage`, `endPage`, and `pageCount` across `AUTO_REALLOCATE`, `EXTEND_DEADLINE`, and `INCREASE_CAPACITY` strategies.
+     - Completed reading sessions are preserved while past missed reading sessions are automatically reallocated starting from current capacity windows.
+- **Consequences**:
+  - Full unified study planning across both video and book formats.
+  - Complete backwards compatibility with existing video course schedules and 100% offline pure TypeScript execution.
+
+
+
+
+
 
 

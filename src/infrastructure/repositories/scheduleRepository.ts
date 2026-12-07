@@ -9,6 +9,7 @@ import {
 } from './schema'
 import type { AppDatabase } from '../../main/database/connection'
 import type {
+  CourseType,
   LearningPlan,
   ScheduleEntry,
   SchedulePlanStatus,
@@ -29,8 +30,12 @@ export interface SaveScheduleEntryInput {
   id?: string
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
   lessonId?: string | null
   lessonTitle?: string | null
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
   taskId?: string | null
   entryType: ScheduleEntryType
   scheduledStart: string
@@ -54,6 +59,7 @@ export class ScheduleRepository {
           plan: learningPlans,
           courseId: scheduleEntries.courseId,
           courseTitle: courses.title,
+          courseType: courses.courseType,
         })
         .from(learningPlans)
         .innerJoin(scheduleEntries, eq(scheduleEntries.planId, learningPlans.id))
@@ -79,6 +85,7 @@ export class ScheduleRepository {
         createdAt: row.plan.createdAt,
         courseId: row.courseId,
         courseTitle: row.courseTitle,
+        courseType: (row.courseType as CourseType) ?? undefined,
       }
     }
 
@@ -87,6 +94,7 @@ export class ScheduleRepository {
         plan: learningPlans,
         courseId: scheduleEntries.courseId,
         courseTitle: courses.title,
+        courseType: courses.courseType,
       })
       .from(learningPlans)
       .leftJoin(scheduleEntries, eq(scheduleEntries.planId, learningPlans.id))
@@ -107,6 +115,7 @@ export class ScheduleRepository {
       createdAt: row.plan.createdAt,
       courseId: row.courseId ?? undefined,
       courseTitle: row.courseTitle ?? undefined,
+      courseType: (row.courseType as CourseType) ?? undefined,
     }
   }
 
@@ -180,8 +189,12 @@ export class ScheduleRepository {
           planId,
           courseId: entry.courseId,
           courseTitle: entry.courseTitle,
+          courseType: entry.courseType,
           lessonId: entry.lessonId ?? null,
           lessonTitle: entry.lessonTitle,
+          startPage: entry.startPage ?? null,
+          endPage: entry.endPage ?? null,
+          pageCount: entry.pageCount ?? null,
           taskId: entry.taskId ?? null,
           entryType: entry.entryType,
           scheduledStart: entry.scheduledStart,
@@ -207,6 +220,7 @@ export class ScheduleRepository {
         createdAt: planRow?.createdAt ?? new Date().toISOString(),
         courseId: primaryCourseId,
         courseTitle: entries[0]?.courseTitle,
+        courseType: entries[0]?.courseType,
         totalEntries: savedEntries.length,
       }
 
@@ -290,16 +304,19 @@ export class ScheduleRepository {
 
     let totalCourseLessons = 0
     let completedCourseLessons = 0
+    let courseType: CourseType | undefined = undefined
     if (courseId) {
       const courseRow = this.db
         .select({
           totalLessons: courses.totalLessons,
+          courseType: courses.courseType,
         })
         .from(courses)
         .where(eq(courses.id, courseId))
         .get()
 
       totalCourseLessons = courseRow?.totalLessons ?? rawEntries.length
+      courseType = (courseRow?.courseType as CourseType) ?? undefined
 
       const completedCountRow = this.db
         .select()
@@ -320,6 +337,7 @@ export class ScheduleRepository {
       planTitle: plan.title,
       courseId,
       courseTitle,
+      courseType,
       startDate: plan.startDate,
       targetDate: plan.targetDate,
       entries: rawEntries.map((e) => ({

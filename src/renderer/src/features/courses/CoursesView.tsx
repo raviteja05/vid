@@ -90,6 +90,46 @@ export const CoursesView: React.FC = () => {
     }
   }
 
+  const handleSelectBook = async () => {
+    setStatusMessage(null)
+    setIsImporting(true)
+    try {
+      const fileRes = await window.api.app.selectFile({
+        title: 'Select PDF Book to Import',
+        extensions: ['pdf'],
+      })
+      if (!fileRes.success || !fileRes.data) {
+        setIsImporting(false)
+        return
+      }
+
+      const selectedPath = fileRes.data
+      setStatusMessage({
+        type: 'info',
+        message: `Parsing and indexing book: ${selectedPath}...`,
+      })
+
+      const importRes = await window.api.book.importBook({ filePath: selectedPath })
+      if (importRes.success && importRes.data) {
+        setStatusMessage({
+          type: 'success',
+          message: `Successfully imported book "${importRes.data.title}" with ${importRes.data.totalLessons} chapters!`,
+        })
+        await loadCourses()
+      } else {
+        setStatusMessage({
+          type: 'error',
+          message: `Book import failed: ${importRes.error?.message || 'Unknown error'}`,
+        })
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setStatusMessage({ type: 'error', message: `Book import error: ${msg}` })
+    } finally {
+      setIsImporting(false)
+    }
+  }
+
   const handleRescan = async (courseId: string) => {
     setStatusMessage({ type: 'info', message: 'Rescanning course...' })
     try {
@@ -173,14 +213,25 @@ export const CoursesView: React.FC = () => {
             Manage your imported offline course libraries. Each root folder represents one course.
           </p>
         </div>
-        <button
-          onClick={handleSelectFolder}
-          disabled={isImporting}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
-        >
-          <FolderPlus className="w-4 h-4" />
-          <span>{isImporting ? 'Scanning...' : 'Import Course Folder'}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleSelectBook}
+            disabled={isImporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-all"
+            data-testid="import-book-button"
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>{isImporting ? 'Importing...' : 'Import Book (PDF)'}</span>
+          </button>
+          <button
+            onClick={handleSelectFolder}
+            disabled={isImporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
+          >
+            <FolderPlus className="w-4 h-4" />
+            <span>{isImporting ? 'Scanning...' : 'Import Course Folder'}</span>
+          </button>
+        </div>
       </div>
 
       {statusMessage && (
@@ -220,9 +271,17 @@ export const CoursesView: React.FC = () => {
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                    {course.status}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                      {course.status}
+                    </span>
+                    {course.courseType === 'BOOK' && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
+                        <BookOpen className="w-2.5 h-2.5" />
+                        Book
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => handleRescan(course.id)}
@@ -265,7 +324,9 @@ export const CoursesView: React.FC = () => {
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <div className="flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5 text-purple-400" />
-                    <span>{course.totalLessons} lessons</span>
+                    <span>
+                      {course.totalLessons} {course.courseType === 'BOOK' ? 'chapters' : 'lessons'}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-slate-500" />
@@ -285,8 +346,17 @@ export const CoursesView: React.FC = () => {
                     onClick={() => openPlayer(course.id)}
                     className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-md shadow-purple-600/20 transition-all"
                   >
-                    <Play className="w-3.5 h-3.5 fill-white" />
-                    <span>Play</span>
+                    {course.courseType === 'BOOK' ? (
+                      <>
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Read</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 fill-white" />
+                        <span>Play</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

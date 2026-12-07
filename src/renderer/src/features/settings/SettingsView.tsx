@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import {
   Settings as SettingsIcon,
   Save,
@@ -29,6 +29,7 @@ export const SettingsView: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState<string>('')
   const [saved, setSaved] = useState(false)
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   // Status & Notification states
@@ -40,6 +41,14 @@ export const SettingsView: React.FC = () => {
 
   // Restore confirmation modal
   const [pendingRestoreFile, setPendingRestoreFile] = useState<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) {
+        clearTimeout(savedTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     async function loadData() {
@@ -77,7 +86,8 @@ export const SettingsView: React.FC = () => {
         setSettings(res.data)
         applyTheme(res.data.theme)
         setSaved(true)
-        setTimeout(() => setSaved(false), 2000)
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+        savedTimerRef.current = setTimeout(() => setSaved(false), 2000)
       }
     }
   }

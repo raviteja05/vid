@@ -28,6 +28,7 @@ export class CourseRepository {
       title: result.title,
       rootPath: result.rootPath,
       description: result.description ?? undefined,
+      courseType: (result.courseType as 'VIDEO' | 'BOOK') ?? 'VIDEO',
       totalDurationSeconds: result.totalDurationSeconds,
       totalLessons: result.totalLessons,
       completedLessons: 0, // Computed from progress repository
@@ -47,6 +48,7 @@ export class CourseRepository {
       title: result.title,
       rootPath: result.rootPath,
       description: result.description ?? undefined,
+      courseType: (result.courseType as 'VIDEO' | 'BOOK') ?? 'VIDEO',
       totalDurationSeconds: result.totalDurationSeconds,
       totalLessons: result.totalLessons,
       completedLessons: 0,
@@ -65,6 +67,7 @@ export class CourseRepository {
       title: r.title,
       rootPath: r.rootPath,
       description: r.description ?? undefined,
+      courseType: (r.courseType as 'VIDEO' | 'BOOK') ?? 'VIDEO',
       totalDurationSeconds: r.totalDurationSeconds,
       totalLessons: r.totalLessons,
       completedLessons: 0,
@@ -80,6 +83,7 @@ export class CourseRepository {
     title: string
     rootPath: string
     description?: string
+    courseType?: 'VIDEO' | 'BOOK'
     totalDurationSeconds?: number
     totalLessons?: number
     status?: CourseStatus
@@ -91,6 +95,7 @@ export class CourseRepository {
         title: course.title,
         rootPath: course.rootPath,
         description: course.description ?? null,
+        courseType: course.courseType ?? 'VIDEO',
         totalDurationSeconds: course.totalDurationSeconds ?? 0,
         totalLessons: course.totalLessons ?? 0,
         status: course.status ?? 'READY',
@@ -272,6 +277,9 @@ export class CourseRepository {
         durationSeconds: lessons.durationSeconds,
         sortOrder: lessons.sortOrder,
         isPlayable: lessons.isPlayable,
+        startPage: lessons.startPage,
+        endPage: lessons.endPage,
+        pageCount: lessons.pageCount,
         relativePath: courseFiles.relativePath,
       })
       .from(lessons)
@@ -335,6 +343,9 @@ export class CourseRepository {
         sortOrder: l.sortOrder,
         isPlayable: Boolean(l.isPlayable),
         relativePath: l.relativePath,
+        startPage: l.startPage,
+        endPage: l.endPage,
+        pageCount: l.pageCount,
         completed: p ? p.completed : false,
         progressPercentage: p ? p.percentage : 0,
       }

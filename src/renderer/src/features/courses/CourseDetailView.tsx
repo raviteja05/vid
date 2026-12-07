@@ -297,6 +297,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
+                  {lesson.startPage && lesson.endPage ? (
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 font-mono">
+                      p. {lesson.startPage} - {lesson.endPage}
+                    </span>
+                  ) : null}
                   <span className="text-[11px] text-slate-400 font-mono">
                     {formatDuration(lesson.durationSeconds)}
                   </span>
@@ -304,8 +309,17 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
                     onClick={() => openPlayer(courseId, lesson.id)}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white text-xs font-medium transition-all"
                   >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Play</span>
+                    {details.course.courseType === 'BOOK' ? (
+                      <>
+                        <BookOpen className="w-3 h-3" />
+                        <span>Read</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Play</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -334,8 +348,16 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
       <div className="rounded-2xl bg-gradient-to-r from-purple-950/60 via-slate-900 to-slate-900 border border-slate-800 p-6 shadow-xl space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-              <span>{details.course.status}</span>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                {details.course.status}
+              </span>
+              {details.course.courseType === 'BOOK' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  <BookOpen className="w-2.5 h-2.5" />
+                  Book
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-extrabold text-white tracking-tight">
               {details.course.title}
@@ -374,8 +396,17 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
               onClick={() => openPlayer(courseId)}
               className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all"
             >
-              <Play className="w-3.5 h-3.5 fill-white" />
-              <span>Start Learning</span>
+              {details.course.courseType === 'BOOK' ? (
+                <>
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Start Reading</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-white" />
+                  <span>Start Learning</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -385,7 +416,9 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-purple-400" />
             <div>
-              <p className="text-[11px] text-slate-400">Total Lessons</p>
+              <p className="text-[11px] text-slate-400">
+                {details.course.courseType === 'BOOK' ? 'Total Chapters' : 'Total Lessons'}
+              </p>
               <p className="text-sm font-bold text-white">{details.progressSummary.totalLessons}</p>
             </div>
           </div>
@@ -403,7 +436,9 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ courseId, on
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <div>
-              <p className="text-[11px] text-slate-400">Completed Lessons</p>
+              <p className="text-[11px] text-slate-400">
+                {details.course.courseType === 'BOOK' ? 'Completed Chapters' : 'Completed Lessons'}
+              </p>
               <p className="text-sm font-bold text-white">
                 {details.progressSummary.completedLessons} / {details.progressSummary.totalLessons}
               </p>

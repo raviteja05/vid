@@ -40,6 +40,7 @@ import type {
   GenerateScheduleInput,
   GetPlanStatusInput,
   GetScheduleInput,
+  ImportBookSchema,
   ImportCourseInput,
   ImportJsonInput,
   RelocateCourseInput,
@@ -48,18 +49,35 @@ import type {
   ResetCourseInput,
   RestoreBackupInput,
   SaveLessonProgressInput,
+  SelectFileOptionsSchema,
   UpdateAssignmentInput,
   UpdateAvailabilityInput,
   UpdatePracticeTaskInput,
+  CreateHighlightInput,
+  DeleteHighlightInput,
+  ListHighlightsInput,
+  CreateNoteInput,
+  UpdateNoteInput,
+  DeleteNoteInput,
+  ListNotesInput,
 } from '../schemas'
+import type { z } from 'zod'
+import type { BookHighlight, Note, NoteWithLesson } from '../types'
+
+export type ImportBookInput = z.infer<typeof ImportBookSchema>
+export type SelectFileOptionsInput = z.infer<typeof SelectFileOptionsSchema>
 
 export const IPC_CHANNELS = {
   APP: {
     GET_INFO: 'app:get-info',
     SELECT_DIRECTORY: 'app:select-directory',
+    SELECT_FILE: 'app:select-file',
     OPEN_EXTERNAL: 'app:open-external',
     GET_SETTINGS: 'app:get-settings',
     UPDATE_SETTINGS: 'app:update-settings',
+  },
+  BOOK: {
+    IMPORT: 'book:import',
   },
   COURSE: {
     IMPORT: 'course:import',
@@ -111,6 +129,17 @@ export const IPC_CHANNELS = {
     GET_SUMMARY: 'analytics:get-summary',
     GET_TIME_SERIES: 'analytics:get-time-series',
   },
+  HIGHLIGHT: {
+    LIST_BY_COURSE: 'highlight:list-by-course',
+    CREATE: 'highlight:create',
+    DELETE: 'highlight:delete',
+  },
+  NOTE: {
+    LIST_BY_COURSE: 'note:list-by-course',
+    CREATE: 'note:create',
+    UPDATE: 'note:update',
+    DELETE: 'note:delete',
+  },
   BACKUP: {
     CREATE: 'backup:create',
     RESTORE: 'backup:restore',
@@ -135,9 +164,13 @@ export interface WindowApi {
   app: {
     getInfo: () => Promise<ApiResponse<SystemInfo>>
     selectDirectory: () => Promise<ApiResponse<string | null>>
+    selectFile: (options?: SelectFileOptionsInput) => Promise<ApiResponse<string | null>>
     openExternal: (filePath: string) => Promise<ApiResponse<void>>
     getSettings: () => Promise<ApiResponse<AppSettings>>
     updateSettings: (settings: AppSettingsInput) => Promise<ApiResponse<AppSettings>>
+  }
+  book: {
+    importBook: (input: ImportBookInput) => Promise<ApiResponse<Course>>
   }
   course: {
     importCourse: (input: ImportCourseInput) => Promise<ApiResponse<Course>>
@@ -195,6 +228,23 @@ export interface WindowApi {
   analytics: {
     getSummary: (days?: number) => Promise<ApiResponse<AnalyticsSummary>>
     getTimeSeries: (days?: number) => Promise<ApiResponse<DailyStudyRecord[]>>
+  }
+  highlight: {
+    listByCourse: (
+      input: ListHighlightsInput | { courseId: string; pageNumber?: number }
+    ) => Promise<ApiResponse<BookHighlight[]>>
+    createHighlight: (input: CreateHighlightInput) => Promise<ApiResponse<BookHighlight>>
+    deleteHighlight: (
+      input: DeleteHighlightInput | { id: string }
+    ) => Promise<ApiResponse<boolean>>
+  }
+  note: {
+    listByCourse: (
+      input: ListNotesInput | { courseId: string }
+    ) => Promise<ApiResponse<NoteWithLesson[]>>
+    createNote: (input: CreateNoteInput) => Promise<ApiResponse<Note>>
+    updateNote: (input: UpdateNoteInput) => Promise<ApiResponse<Note>>
+    deleteNote: (input: DeleteNoteInput | { id: string }) => Promise<ApiResponse<boolean>>
   }
   backup: {
     createBackup: (input?: CreateBackupInput) => Promise<ApiResponse<BackupInfo>>

@@ -215,4 +215,92 @@ describe('CourseDetailView Component', () => {
       expect(onBackMock).toHaveBeenCalled()
     })
   })
+
+  it('renders book badge, chapter statistics, and page numbers when courseType is BOOK', async () => {
+    const mockBookDetails: CourseDetails = {
+      course: {
+        id: 'book-1',
+        title: 'Clean Code: A Handbook',
+        rootPath: 'C:\\Books\\CleanCode.pdf',
+        courseType: 'BOOK',
+        totalDurationSeconds: 7200,
+        totalLessons: 2,
+        completedLessons: 1,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+        lastScannedAt: '2026-01-01',
+        status: 'READY',
+      },
+      sections: [
+        {
+          id: 'sec-book',
+          courseId: 'book-1',
+          parentSectionId: null,
+          name: 'Chapters',
+          relativePath: '',
+          sortOrder: 1,
+          totalDurationSeconds: 7200,
+          lessons: [
+            {
+              id: 'l-chap1',
+              courseId: 'book-1',
+              fileId: 'f-book',
+              title: 'Chapter 1: Clean Code',
+              durationSeconds: 2400,
+              sortOrder: 1,
+              isPlayable: true,
+              relativePath: 'CleanCode.pdf',
+              startPage: 1,
+              endPage: 20,
+              pageCount: 20,
+              completed: true,
+              progressPercentage: 100,
+            },
+            {
+              id: 'l-chap2',
+              courseId: 'book-1',
+              fileId: 'f-book',
+              title: 'Chapter 2: Meaningful Names',
+              durationSeconds: 4800,
+              sortOrder: 2,
+              isPlayable: true,
+              relativePath: 'CleanCode.pdf',
+              startPage: 21,
+              endPage: 60,
+              pageCount: 40,
+              completed: false,
+              progressPercentage: 0,
+            },
+          ],
+          files: [],
+          subsections: [],
+        },
+      ],
+      rootFiles: [],
+      progressSummary: {
+        totalLessons: 2,
+        completedLessons: 1,
+        completionPercentage: 50,
+      },
+    }
+
+    vi.mocked(window.api.course.getCourseDetails).mockResolvedValue({
+      success: true,
+      data: mockBookDetails,
+    })
+
+    render(<CourseDetailView courseId="book-1" onBack={onBackMock} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Clean Code: A Handbook')).toBeInTheDocument()
+    })
+
+    expect(screen.getByText('Book')).toBeInTheDocument()
+    expect(screen.getByText('Total Chapters')).toBeInTheDocument()
+    expect(screen.getByText('Completed Chapters')).toBeInTheDocument()
+    expect(screen.getByText('Start Reading')).toBeInTheDocument()
+    expect(screen.getByText('p. 1 - 20')).toBeInTheDocument()
+    expect(screen.getByText('p. 21 - 60')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^read$/i })).toHaveLength(2)
+  })
 })

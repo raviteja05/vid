@@ -18,6 +18,10 @@
 | **Phase 12** | Analytics dashboards, workload forecasting, and Recharts visualizations | **COMPLETED** |
 | **Phase 13** | Database backup, safe restore, course relocation, and application settings | **COMPLETED** |
 | **Phase 14** | Performance benchmarking, security hardening, E2E testing, and packaging | **COMPLETED** |
+| **Phase 15** | PDF Book Import, Schema Extension, and Chapter Parsing Engine | **COMPLETED** |
+| **Phase 16** | PDF Reader Friendly View & Page-based Reading Progress | **COMPLETED** |
+| **Phase 17** | Text Highlighting & Automatic Book Notes Capture | **COMPLETED** |
+| **Phase 18** | Book Calendar Scheduling & Unified Study Plans | **COMPLETED** |
 
 ---
 
@@ -434,5 +438,105 @@ Personal Learning Hub is fully implemented, hardened, and verified ready for pro
   - Cleans up associated learning plans and schedule entries.
   - UI action with confirmation modal in `CoursesView.tsx` and `CourseDetailView.tsx`.
   - Automated test coverage in `tests/repositories/courseRepository.test.ts`, `tests/contracts/schemas.test.ts`, `tests/components/CourseDetailView.test.tsx`, and `tests/components/CoursesView.test.tsx`.
+
+---
+
+## Phase 15: PDF Book Import, Schema Extension & Chapter Parsing (Completed)
+- [x] Database Schema & Migrations:
+  - Added migration `002_books_and_highlights` in `src/main/database/migrator.ts`.
+  - Added `course_type` column to `courses` table (`'VIDEO' | 'BOOK'`, default `'VIDEO'`).
+  - Added `start_page`, `end_page`, and `page_count` columns to `lessons` table.
+  - Added `book_highlights` table with foreign keys, indexes, and full support for text highlights.
+  - Updated Drizzle ORM schema definitions in `src/infrastructure/repositories/schema.ts`.
+  - Updated `CourseRepository` to map `courseType` and lesson page properties.
+- [x] Pure TypeScript PDF Parser & Outline/Chapter Extractor (`src/main/pdf/pdfParser.ts`):
+  - Fast, deterministic PDF reader extracting total page count, document title, and indirect object references.
+  - Hierarchical outline/table-of-contents traversal decoding both literal strings and UTF-16BE hex strings.
+  - Mapped outline entries to chapter lessons with `startPage`, `endPage`, `pageCount`, and reading durations (120s/page).
+  - Robust fallback chunking into logical 20-page reading sections when outline is missing.
+- [x] Book Import Service (`src/main/services/bookImportService.ts`):
+  - Validates file path, confirms `.pdf` format, and checks for duplicates.
+  - Fingerprints file and extracts structural metadata.
+  - Atomically creates course record (`courseType: 'BOOK'`), root section (`'Chapters'`), course file, and chapter lessons in SQLite.
+- [x] Media Streaming Protocol Update (`src/main/media/mediaProtocol.ts`):
+  - Added `.pdf: 'application/pdf'` to `MIME_TYPES`.
+  - Updated `isPathAuthorized` to authorize streaming single-file book imports.
+- [x] IPC Contracts, Schemas & Preload Bridge:
+  - Added `IPC_CHANNELS.BOOK.IMPORT` and `IPC_CHANNELS.APP.SELECT_FILE`.
+  - Created Zod validation schemas `ImportBookSchema` and `SelectFileOptionsSchema`.
+  - Wired typed `window.api.book.importBook()` and `window.api.app.selectFile()` in preload.
+- [x] UI Integration:
+  - Added "Import Book (PDF)" button in `CoursesView.tsx`.
+  - Added "Book" badge, chapters count, and "Read" button on book cards.
+  - Updated `CourseDetailView.tsx` with Book hero badges, "Total Chapters", "Completed Chapters", and chapter page ranges.
+- [x] Automated Testing:
+  - PDF parser unit tests (`tests/pdf/pdfParser.test.ts`): 6 tests passing.
+  - Book import integration tests (`tests/services/bookImportService.test.ts`): 4 tests passing.
+  - Media protocol single-file authorization tests (`tests/media/mediaProtocol.test.ts`): 9 tests passing.
+  - Schema validation tests (`tests/contracts/schemas.test.ts`): 14 tests passing.
+  - UI component tests (`CoursesView.test.tsx` and `CourseDetailView.test.tsx`): 11 tests passing.
+
+---
+
+## Phase 16: PDF Reader Friendly View & Page-based Reading Progress (Completed)
+- [x] Build high-fidelity, distraction-free PDF Reader component using `pdfjs-dist`:
+  - Canvas page rendering with dynamic responsive scale calculation.
+  - Zoom controls (fit width, fit page, 50% - 250% manual step zoom).
+  - Page navigation controls (prev/next page, page jump input, current page / total pages display).
+  - Keyboard navigation shortcuts (ArrowLeft/Right, PageUp/Down, Home/End, +/-).
+  - Reader theme modes (Dark, Light, Sepia).
+  - Fullscreen toggle for distraction-free reading.
+- [x] Reader Sidebar & Chapters Curriculum:
+  - Interactive Table of Contents / Chapter list matching video curriculum sidebar.
+  - Clicking any chapter jumps directly to its `startPage`.
+  - Automatic active chapter tracking based on current page number.
+  - Manual "Mark Read" action button and auto-completion when chapter end page is reached.
+  - Real-time chapter completion checkmarks.
+- [x] Reading Progress Persistence:
+  - Debounced page saving via `window.api.lesson.saveProgress()`.
+  - Restores last-read page on load using `lastPositionSeconds`.
+  - Sticky chapter completion persistence awarding XP and updating streaks.
+- [x] Player Routing Integration:
+  - `PlayerView.tsx` automatically detects `courseType === 'BOOK'` and delegates rendering to `PdfReaderView`.
+- [x] Automated Testing:
+  - `tests/components/PdfReaderView.test.tsx` (6 tests passing): title, chapters TOC, page counter, pagination navigation, chapter sidebar jump, manual chapter completion, sidebar visibility toggle, back button navigation.
+  - `tests/components/PlayerView.test.tsx` (8 tests passing): verified video playback behavior and book reader delegation.
+
+---
+
+## Phase 17: Text Highlighting & Automatic Book Notes Capture (Completed)
+- [x] Selectable Text Layer:
+  - PDF.js text layer overlay over canvas for native text selection.
+- [x] Highlighting Toolbar:
+  - Popover upon mouse selection with color picker (Yellow, Green, Blue, Coral).
+  - Save highlight rects and page coordinates to `book_highlights` table.
+- [x] Automatic Note Capture:
+  - Highlighted text automatically creates an entry in `notes` table with chapter and page reference.
+- [x] Notes Panel in Reader View:
+  - Sidebar tab for Book Notes.
+  - Search and filter notes by chapter/page.
+  - One-click copy note content to clipboard and manual note editing.
+
+---
+
+## Phase 18: Book Calendar Scheduling & Unified Study Plans (Completed)
+- [x] Integrate book chapters into deterministic study scheduler (`generateSchedule`):
+  - Propagate `courseType`, `startPage`, `endPage`, `pageCount` through `SchedulableLesson`, `ScheduledSessionOutput`, and `ScheduleEntry`.
+  - Deterministically split chapters across session parts with proportional page range boundaries.
+- [x] Support daily reading availability budgets and deadline forecasting for books:
+  - Extended `analyzeFeasibility` to calculate `totalPages` and `dailyPacePagesNeeded` (pages per study day) for book study plans.
+  - Feasibility report and explanation strings explicitly report page metrics and completion dates.
+- [x] Display book sessions with Book badges and page numbers on the calendar timetable:
+  - Active Plan Status Bar displays amber "Book Plan" badge with `BookOpen` icon.
+  - Timetable cards (Week View and Day View) display "BOOK" badge and page numbers (e.g., `p. 1–25`).
+  - Clicking on a session card navigates directly into the player/reader via `openPlayer(courseId, lessonId)`.
+  - Plan Generator Modal shows `(Book • X chapters)` in course dropdown and displays reading pace (pages/study day) and total pages in the feasibility preview.
+- [x] Reallocate missed reading sessions with rescheduler strategies:
+  - `rescheduleStudyPlan` preserves book metadata (`courseType`, `startPage`, `endPage`, `pageCount`) across all 3 strategies (`AUTO_REALLOCATE`, `EXTEND_DEADLINE`, `INCREASE_CAPACITY`).
+  - Automatically recovers learning debt from past missed reading sessions while preserving completed history.
+- [x] Automated Testing:
+  - `tests/scheduling/bookScheduling.test.ts` (5 tests): feasibility analysis for books, deadline forecasting, chapter session splitting, missed reading session recovery, SQLite persistence and repository retrieval.
+  - `tests/components/CalendarSchedule.test.tsx` (9 tests): verified Book Plan status bar badge, timetable Book badge, page numbers, card click navigation, and book dropdown options with reading pace preview.
+
 
 

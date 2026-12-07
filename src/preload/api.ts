@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import { IPC_CHANNELS, type ApiResponse, type WindowApi } from '../shared/contracts'
+import { IPC_CHANNELS, type ApiResponse, type WindowApi, type ImportBookInput, type SelectFileOptionsInput } from '../shared/contracts'
 import type {
   AppSettingsInput,
   AvailabilityRuleInput,
@@ -25,6 +25,13 @@ import type {
   UpdateAssignmentInput,
   UpdateAvailabilityInput,
   UpdatePracticeTaskInput,
+  CreateHighlightInput,
+  DeleteHighlightInput,
+  ListHighlightsInput,
+  CreateNoteInput,
+  UpdateNoteInput,
+  DeleteNoteInput,
+  ListNotesInput,
 } from '../shared/schemas'
 import type {
   AnalyticsSummary,
@@ -48,6 +55,9 @@ import type {
   SchedulePlanStatus,
   SystemInfo,
   WorkloadEstimate,
+  BookHighlight,
+  Note,
+  NoteWithLesson,
 } from '../shared/types'
 
 export const api: WindowApi = {
@@ -57,6 +67,9 @@ export const api: WindowApi = {
     },
     selectDirectory: (): Promise<ApiResponse<string | null>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.APP.SELECT_DIRECTORY)
+    },
+    selectFile: (options?: SelectFileOptionsInput): Promise<ApiResponse<string | null>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.APP.SELECT_FILE, options)
     },
     openExternal: (filePath: string): Promise<ApiResponse<void>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.APP.OPEN_EXTERNAL, { filePath })
@@ -93,6 +106,11 @@ export const api: WindowApi = {
     },
     relocateCourse: (input: RelocateCourseInput): Promise<ApiResponse<Course>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.COURSE.RELOCATE, input)
+    },
+  },
+  book: {
+    importBook: (input: ImportBookInput): Promise<ApiResponse<Course>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.BOOK.IMPORT, input)
     },
   },
   lesson: {
@@ -191,6 +209,37 @@ export const api: WindowApi = {
     },
     getTimeSeries: (days?: number): Promise<ApiResponse<DailyStudyRecord[]>> => {
       return ipcRenderer.invoke(IPC_CHANNELS.ANALYTICS.GET_TIME_SERIES, days)
+    },
+  },
+  highlight: {
+    listByCourse: (
+      input: ListHighlightsInput | { courseId: string; pageNumber?: number }
+    ): Promise<ApiResponse<BookHighlight[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.HIGHLIGHT.LIST_BY_COURSE, input)
+    },
+    createHighlight: (input: CreateHighlightInput): Promise<ApiResponse<BookHighlight>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.HIGHLIGHT.CREATE, input)
+    },
+    deleteHighlight: (
+      input: DeleteHighlightInput | { id: string }
+    ): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.HIGHLIGHT.DELETE, input)
+    },
+  },
+  note: {
+    listByCourse: (
+      input: ListNotesInput | { courseId: string }
+    ): Promise<ApiResponse<NoteWithLesson[]>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.NOTE.LIST_BY_COURSE, input)
+    },
+    createNote: (input: CreateNoteInput): Promise<ApiResponse<Note>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.NOTE.CREATE, input)
+    },
+    updateNote: (input: UpdateNoteInput): Promise<ApiResponse<Note>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.NOTE.UPDATE, input)
+    },
+    deleteNote: (input: DeleteNoteInput | { id: string }): Promise<ApiResponse<boolean>> => {
+      return ipcRenderer.invoke(IPC_CHANNELS.NOTE.DELETE, input)
     },
   },
   backup: {

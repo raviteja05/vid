@@ -1,5 +1,6 @@
 import type {
   AvailabilityRule,
+  CourseType,
   ReschedulePreview,
   RescheduleStrategy,
   ScheduleEntry,
@@ -20,6 +21,7 @@ export interface RescheduleInput {
   planId: string
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
   targetDate?: string | null
   rules: AvailabilityRule[]
   existingEntries: ScheduleEntry[]
@@ -37,6 +39,10 @@ export interface UnfinishedLessonWork {
   lessonTitle: string
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
   entryType: ScheduleEntryType
   remainingMinutes: number
 }
@@ -137,6 +143,10 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
         lessonTitle: entry.lessonTitle ?? 'Lesson',
         courseId: entry.courseId || courseId,
         courseTitle: entry.courseTitle || courseTitle,
+        courseType: entry.courseType ?? input.courseType,
+        startPage: entry.startPage,
+        endPage: entry.endPage,
+        pageCount: entry.pageCount,
         entryType: entry.entryType,
         remainingMinutes: uncompleted,
       })
@@ -156,6 +166,10 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
       lessonTitle: entry.lessonTitle ?? 'Lesson',
       courseId: entry.courseId || courseId,
       courseTitle: entry.courseTitle || courseTitle,
+      courseType: entry.courseType ?? input.courseType,
+      startPage: entry.startPage,
+      endPage: entry.endPage,
+      pageCount: entry.pageCount,
       entryType: entry.entryType,
       remainingMinutes,
     })
@@ -320,8 +334,12 @@ export function rescheduleStudyPlan(input: RescheduleInput): ReschedulePreview {
       planId,
       courseId: item.courseId,
       courseTitle: item.courseTitle,
+      courseType: item.courseType,
       lessonId: item.lessonId ?? null,
       lessonTitle: item.lessonTitle,
+      startPage: item.startPage,
+      endPage: item.endPage,
+      pageCount: item.pageCount,
       taskId: item.taskId ?? null,
       entryType: item.entryType,
       scheduledStart,

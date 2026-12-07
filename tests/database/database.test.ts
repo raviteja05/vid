@@ -48,6 +48,7 @@ describe('Database and Migrations', () => {
     expect(tableNames).toContain('user_achievements')
     expect(tableNames).toContain('learning_streaks')
     expect(tableNames).toContain('application_settings')
+    expect(tableNames).toContain('book_highlights')
   })
 
   it('is idempotent when running migrations multiple times', () => {
@@ -57,6 +58,6 @@ describe('Database and Migrations', () => {
     const count = sqlite
       .prepare('SELECT COUNT(*) as cnt FROM schema_migrations')
       .get() as { cnt: number }
-    expect(count.cnt).toBe(1)
+    expect(count.cnt).toBe(2)
   })
 })

@@ -1,5 +1,7 @@
 export type FileCategory = 'VIDEO' | 'DOCUMENT' | 'CODE' | 'OTHER'
 
+export type CourseType = 'VIDEO' | 'BOOK'
+
 export type CourseStatus = 'READY' | 'INDEXING' | 'ERROR' | 'MISSING'
 
 export interface Course {
@@ -7,6 +9,7 @@ export interface Course {
   title: string
   rootPath: string
   description?: string
+  courseType?: CourseType
   totalDurationSeconds: number
   totalLessons: number
   completedLessons: number
@@ -47,6 +50,47 @@ export interface Lesson {
   sortOrder: number
   isPlayable: boolean
   relativePath: string
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
+}
+
+export interface HighlightRect {
+  x: number // percentage 0-100 or 0-1
+  y: number
+  width: number
+  height: number
+}
+
+export interface BookHighlight {
+  id: string
+  courseId: string
+  lessonId?: string | null
+  pageNumber: number
+  selectedText: string
+  color: string
+  rectsJson?: string | null
+  noteText?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Note {
+  id: string
+  lessonId: string
+  timestampSeconds?: number | null
+  content: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NoteWithLesson extends Note {
+  lessonTitle?: string
+  pageNumber?: number | null
+}
+
+export interface ImportBookInput {
+  filePath: string
 }
 
 export interface CourseSectionDetail extends CourseSection {
@@ -274,8 +318,12 @@ export interface ScheduleEntry {
   planId: string
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
   lessonId?: string | null
   lessonTitle?: string | null
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
   taskId?: string | null
   entryType: ScheduleEntryType
   scheduledStart: string
@@ -305,6 +353,7 @@ export interface LearningPlan {
   createdAt: string
   courseId?: string
   courseTitle?: string
+  courseType?: CourseType
   totalEntries?: number
 }
 
@@ -319,6 +368,8 @@ export interface FeasibilityReport {
   projectedCompletionDate: string
   targetDate?: string
   dailyPaceMinutesNeeded?: number
+  dailyPacePagesNeeded?: number
+  totalPages?: number
   explanation: string
 }
 
@@ -327,6 +378,7 @@ export interface SchedulePlanStatus {
   planTitle: string
   courseId?: string
   courseTitle?: string
+  courseType?: CourseType
   startDate: string
   targetDate?: string | null
   status: AheadBehindStatus

@@ -1,6 +1,7 @@
 import type {
   AvailabilityRule,
   AheadBehindStatus,
+  CourseType,
   FeasibilityReport,
   SchedulePlanStatus,
   ScheduleEntryStatus,
@@ -15,6 +16,10 @@ export interface SchedulableLesson {
   durationSeconds: number
   sortOrder: number
   completed?: boolean
+  courseType?: CourseType
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
 }
 
 export interface ScheduledSessionOutput {
@@ -22,8 +27,12 @@ export interface ScheduledSessionOutput {
   planId?: string
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
   lessonId: string
   lessonTitle: string
+  startPage?: number | null
+  endPage?: number | null
+  pageCount?: number | null
   taskId?: string | null
   entryType: ScheduleEntryType
   scheduledStart: string
@@ -38,6 +47,7 @@ export interface ScheduledSessionOutput {
 export interface GenerateScheduleParams {
   courseId: string
   courseTitle?: string
+  courseType?: CourseType
   planTitle?: string
   lessons: SchedulableLesson[]
   rules: AvailabilityRule[]
@@ -130,6 +140,15 @@ export function analyzeFeasibility(params: {
     ruleMap.set(r.dayOfWeek, r)
   }
 
+  // Calculate total pages for books if present
+  const totalPages = lessons.reduce((sum, lesson) => {
+    if (lesson.pageCount && lesson.pageCount > 0) return sum + lesson.pageCount
+    if (lesson.startPage != null && lesson.endPage != null && lesson.endPage >= lesson.startPage) {
+      return sum + (lesson.endPage - lesson.startPage + 1)
+    }
+    return sum
+  }, 0)
+
   // Calculate projected realistic completion date sequentially
   let simulatedDate = new Date(start)
   let accumulatedMinutes = 0
@@ -154,6 +173,7 @@ export function analyzeFeasibility(params: {
 
   // If no target date provided, target matches projected completion
   if (!targetDate) {
+    const isBook = totalPages > 0
     return {
       isFeasible: true,
       totalRequiredMinutes,
@@ -164,7 +184,11 @@ export function analyzeFeasibility(params: {
       shortfallHours: 0,
       projectedCompletionDate,
       targetDate: projectedCompletionDate,
-      explanation: `Feasible. Estimated completion date is ${projectedCompletionDate} based on configured weekly availability.`,
+      totalPages: isBook ? totalPages : undefined,
+      dailyPacePagesNeeded: isBook ? totalPages : undefined,
+      explanation: isBook
+        ? `Feasible. Estimated completion date is ${projectedCompletionDate} for ${totalPages} pages based on configured weekly availability.`
+        : `Feasible. Estimated completion date is ${projectedCompletionDate} based on configured weekly availability.`,
     }
   }
 
@@ -191,11 +215,26 @@ export function analyzeFeasibility(params: {
   const dailyPaceMinutesNeeded =
     studyDaysCount > 0 ? Math.ceil(totalRequiredMinutes / studyDaysCount) : totalRequiredMinutes
 
+  const dailyPacePagesNeeded =
+    totalPages > 0 && studyDaysCount > 0
+      ? Math.ceil(totalPages / studyDaysCount)
+      : totalPages > 0
+        ? totalPages
+        : undefined
+
   let explanation = ''
   if (isFeasible) {
-    explanation = `Schedule is feasible! You have ${availableCapacityHours}h of study time available for ${totalRequiredHours}h of course material.`
+    if (totalPages > 0) {
+      explanation = `Schedule is feasible! You have ${availableCapacityHours}h of study time available for ${totalRequiredHours}h of reading (${totalPages} pages, ~${dailyPacePagesNeeded ?? 0} pages/study day).`
+    } else {
+      explanation = `Schedule is feasible! You have ${availableCapacityHours}h of study time available for ${totalRequiredHours}h of course material.`
+    }
   } else {
-    explanation = `Deadline warning: Target date ${targetDate} has a shortfall of ${shortfallHours}h (${shortfallMinutes}m). Earliest projected completion date is ${projectedCompletionDate}.`
+    if (totalPages > 0) {
+      explanation = `Deadline warning: Target date ${targetDate} has a shortfall of ${shortfallHours}h (${shortfallMinutes}m). Earliest projected completion date is ${projectedCompletionDate} for ${totalPages} pages.`
+    } else {
+      explanation = `Deadline warning: Target date ${targetDate} has a shortfall of ${shortfallHours}h (${shortfallMinutes}m). Earliest projected completion date is ${projectedCompletionDate}.`
+    }
   }
 
   return {
@@ -209,6 +248,8 @@ export function analyzeFeasibility(params: {
     projectedCompletionDate,
     targetDate,
     dailyPaceMinutesNeeded,
+    dailyPacePagesNeeded,
+    totalPages: totalPages > 0 ? totalPages : undefined,
     explanation,
   }
 }
@@ -218,6 +259,7 @@ interface LessonQueueItem {
   remainingMinutes: number
   totalMinutes: number
   part: number
+  currentPageCursor: number | null
 }
 
 /**
@@ -228,6 +270,7 @@ export function generateSchedule(params: GenerateScheduleParams): ScheduleGenera
   const {
     courseId,
     courseTitle,
+    courseType,
     lessons,
     rules,
     startDate,
@@ -270,6 +313,7 @@ export function generateSchedule(params: GenerateScheduleParams): ScheduleGenera
       remainingMinutes: estimatedMinutes,
       totalMinutes: estimatedMinutes,
       part: 1,
+      currentPageCursor: lesson.startPage ?? null,
     }
   })
 
@@ -310,11 +354,45 @@ export function generateSchedule(params: GenerateScheduleParams): ScheduleGenera
       currentDayTimePointer + sessionMinutes
     )
 
+    // Calculate startPage, endPage, pageCount for this session
+    let sessionStartPage = item.lesson.startPage ?? null
+    let sessionEndPage = item.lesson.endPage ?? null
+    let sessionPageCount = item.lesson.pageCount ?? null
+
+    if (
+      item.lesson.startPage != null &&
+      item.lesson.endPage != null &&
+      item.lesson.endPage >= item.lesson.startPage
+    ) {
+      const lessonTotalPages = item.lesson.endPage - item.lesson.startPage + 1
+      const isLastPart = item.remainingMinutes <= sessionMinutes
+      sessionStartPage = item.currentPageCursor ?? item.lesson.startPage
+      if (isLastPart) {
+        sessionEndPage = item.lesson.endPage
+      } else {
+        const fraction = sessionMinutes / item.totalMinutes
+        const partPages = Math.max(
+          1,
+          Math.min(lessonTotalPages, Math.round(fraction * lessonTotalPages))
+        )
+        sessionEndPage = Math.min(item.lesson.endPage, sessionStartPage + partPages - 1)
+      }
+      sessionPageCount = sessionEndPage - sessionStartPage + 1
+      item.currentPageCursor = sessionEndPage + 1
+    } else if (item.lesson.pageCount != null && item.lesson.pageCount > 0) {
+      const fraction = sessionMinutes / item.totalMinutes
+      sessionPageCount = Math.max(1, Math.round(fraction * item.lesson.pageCount))
+    }
+
     entries.push({
       courseId,
       courseTitle,
+      courseType: item.lesson.courseType ?? courseType,
       lessonId: item.lesson.id,
       lessonTitle: item.lesson.title,
+      startPage: sessionStartPage,
+      endPage: sessionEndPage,
+      pageCount: sessionPageCount,
       entryType: 'LESSON',
       scheduledStart,
       scheduledEnd,
@@ -346,6 +424,7 @@ export interface ScheduleStatusEvaluationInput {
   planTitle: string
   courseId?: string
   courseTitle?: string
+  courseType?: CourseType
   startDate: string
   targetDate?: string | null
   entries: Array<{
@@ -373,6 +452,7 @@ export function calculateScheduleStatus(
     planTitle,
     courseId,
     courseTitle,
+    courseType,
     startDate,
     targetDate,
     entries,
@@ -452,6 +532,7 @@ export function calculateScheduleStatus(
     planTitle,
     courseId,
     courseTitle,
+    courseType,
     startDate,
     targetDate: targetDate ?? null,
     status,

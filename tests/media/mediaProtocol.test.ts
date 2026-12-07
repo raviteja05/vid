@@ -45,6 +45,27 @@ describe('Media Protocol Utilities', () => {
       const res = isPathAuthorized(courseRoot, 'D:\\SecretFiles\\data.txt')
       expect(res.authorized).toBe(false)
     })
+
+    it('authorizes direct file access when course root is a single PDF file', () => {
+      // Use existing file in temp
+      const { tmpdir } = require('os')
+      const { writeFileSync, unlinkSync } = require('fs')
+      const bookFile = join(tmpdir(), `auth-test-${Date.now()}.pdf`)
+      writeFileSync(bookFile, '%PDF-1.4 test', 'utf8')
+
+      try {
+        const res1 = isPathAuthorized(bookFile, '')
+        expect(res1.authorized).toBe(true)
+
+        const res2 = isPathAuthorized(bookFile, require('path').basename(bookFile))
+        expect(res2.authorized).toBe(true)
+
+        const res3 = isPathAuthorized(bookFile, '../other-file.txt')
+        expect(res3.authorized).toBe(false)
+      } finally {
+        unlinkSync(bookFile)
+      }
+    })
   })
 
   describe('buildMediaUrl', () => {

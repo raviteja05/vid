@@ -305,6 +305,65 @@ export const ExportDataSchema = z.object({
   settings: z.record(z.string()).default({}),
 })
 
+export const ImportBookSchema = z.object({
+  filePath: z.string().min(1, 'Book file path is required'),
+})
+
+export const SelectFileOptionsSchema = z.object({
+  title: z.string().optional(),
+  extensions: z.array(z.string()).optional(),
+})
+
+export const HighlightColorSchema = z.enum(['yellow', 'green', 'blue', 'coral'])
+export type HighlightColor = z.infer<typeof HighlightColorSchema>
+
+export const CreateHighlightSchema = z.object({
+  courseId: z.string().min(1, 'Course ID is required'),
+  lessonId: z.string().nullable().optional(),
+  pageNumber: z.number().int().min(1, 'Page number must be at least 1'),
+  selectedText: z.string().min(1, 'Selected text is required'),
+  color: HighlightColorSchema.default('yellow'),
+  rectsJson: z.string().nullable().optional(),
+  noteText: z.string().nullable().optional(),
+})
+export type CreateHighlightInput = z.infer<typeof CreateHighlightSchema>
+
+export const DeleteHighlightSchema = z.object({
+  id: z.string().min(1, 'Highlight ID is required'),
+})
+export type DeleteHighlightInput = z.infer<typeof DeleteHighlightSchema>
+
+export const ListHighlightsSchema = z.object({
+  courseId: z.string().min(1, 'Course ID is required'),
+  pageNumber: z.number().int().min(1).optional(),
+})
+export type ListHighlightsInput = z.infer<typeof ListHighlightsSchema>
+
+export const CreateNoteSchema = z.object({
+  lessonId: z.string().min(1, 'Lesson ID is required'),
+  timestampSeconds: z.number().nullable().optional(),
+  content: z.string().min(1, 'Note content cannot be empty'),
+})
+export type CreateNoteInput = z.infer<typeof CreateNoteSchema>
+
+export const UpdateNoteSchema = z.object({
+  id: z.string().min(1, 'Note ID is required'),
+  content: z.string().min(1, 'Note content cannot be empty'),
+})
+export type UpdateNoteInput = z.infer<typeof UpdateNoteSchema>
+
+export const DeleteNoteSchema = z.object({
+  id: z.string().min(1, 'Note ID is required'),
+})
+export type DeleteNoteInput = z.infer<typeof DeleteNoteSchema>
+
+export const ListNotesSchema = z.object({
+  courseId: z.string().min(1, 'Course ID is required'),
+})
+export type ListNotesInput = z.infer<typeof ListNotesSchema>
+
+
+
 
 
 

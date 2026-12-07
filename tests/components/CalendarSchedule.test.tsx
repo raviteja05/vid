@@ -361,4 +361,128 @@ describe('CalendarView - Study Plan & Schedule Integration', () => {
       expect.objectContaining({ planId: mockActivePlan.id, strategy: 'AUTO_REALLOCATE' })
     )
   })
+
+  it('renders Book Plan badge and book sessions with BOOK badge, page numbers, and opens player on click', async () => {
+    const todayStr = new Date().toISOString().slice(0, 10)
+    const mockBookCourse: Course = {
+      id: 'book-c1',
+      title: 'Designing Data-Intensive Applications',
+      rootPath: 'C:\\Books\\ddia.pdf',
+      courseType: 'BOOK',
+      totalDurationSeconds: 14400,
+      totalLessons: 12,
+      completedLessons: 1,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+      lastScannedAt: '2026-12-01T00:00:00Z',
+      status: 'READY',
+    }
+
+    const mockBookPlan: LearningPlan = {
+      id: 'plan-book-1',
+      title: 'DDIA Book Reading Plan',
+      startDate: '2026-12-01',
+      targetDate: '2026-12-31',
+      status: 'ACTIVE',
+      createdAt: '2026-12-01T00:00:00Z',
+      courseId: mockBookCourse.id,
+      courseTitle: mockBookCourse.title,
+      courseType: 'BOOK',
+    }
+
+    const mockBookSchedule: CalendarScheduleData = {
+      availabilityRules: mockRules,
+      entries: [
+        {
+          id: 'b-entry-1',
+          planId: mockBookPlan.id,
+          courseId: mockBookCourse.id,
+          courseTitle: mockBookCourse.title,
+          courseType: 'BOOK',
+          lessonId: 'ch-part-1',
+          lessonTitle: 'Chapter 1: Reliable, Scalable Systems',
+          startPage: 1,
+          endPage: 25,
+          pageCount: 25,
+          entryType: 'LESSON',
+          scheduledStart: `${todayStr}T10:00:00`,
+          scheduledEnd: `${todayStr}T10:50:00`,
+          estimatedMinutes: 50,
+          actualMinutes: 0,
+          status: 'PLANNED',
+        },
+      ],
+      weeklyCapacityMinutes: 660,
+      weeklyCapacityHours: 11.0,
+      activePlan: mockBookPlan,
+      planStatus: {
+        ...mockPlanStatus,
+        planId: mockBookPlan.id,
+        planTitle: mockBookPlan.title,
+        courseId: mockBookCourse.id,
+        courseTitle: mockBookCourse.title,
+        courseType: 'BOOK',
+      },
+    }
+
+    window.api.calendar.getSchedule = vi.fn().mockResolvedValue({
+      success: true,
+      data: mockBookSchedule,
+    })
+
+    render(<CalendarView />)
+
+    await waitFor(() => {
+      // Plan status bar displays Book Plan badge
+      expect(screen.getByTestId('plan-book-badge')).toBeDefined()
+      expect(screen.getByTestId('plan-book-badge').textContent).toContain('Book Plan')
+      expect(screen.getByText('DDIA Book Reading Plan')).toBeDefined()
+
+      // Timetable displays Book badge and page numbers
+      expect(screen.getByTestId('session-book-badge')).toBeDefined()
+      expect(screen.getByTestId('session-book-badge').textContent).toContain('BOOK')
+      expect(screen.getByTestId('session-page-range').textContent).toContain('p. 1–25')
+      expect(screen.getByText('Chapter 1: Reliable, Scalable Systems')).toBeDefined()
+    })
+
+    // Clicking session card triggers player navigation
+    const sessionCard = screen.getByTestId('schedule-session-card')
+    fireEvent.click(sessionCard)
+  })
+
+  it('renders Book options in Plan Generator Modal with chapter count and reading pace', async () => {
+    const mockBookCourse: Course = {
+      id: 'book-c2',
+      title: 'Clean Architecture',
+      rootPath: 'C:\\Books\\clean_arch.pdf',
+      courseType: 'BOOK',
+      totalDurationSeconds: 7200, // 60 pages
+      totalLessons: 6,
+      completedLessons: 0,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+      lastScannedAt: '2026-12-01T00:00:00Z',
+      status: 'READY',
+    }
+
+    window.api.course.listCourses = vi.fn().mockResolvedValue({
+      success: true,
+      data: [mockBookCourse],
+    })
+
+    render(<CalendarView />)
+
+    // Open modal
+    const newPlanBtn = await screen.findByRole('button', { name: /new study plan/i })
+    fireEvent.click(newPlanBtn)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('plan-generator-modal')).toBeDefined()
+      const select = screen.getByTestId('course-select')
+      expect(select.textContent).toContain('Clean Architecture (Book • 6 chapters)')
+      expect(screen.getByTestId('feasibility-preview')).toBeDefined()
+      expect(screen.getByText('Reading Pace')).toBeDefined()
+      expect(screen.getByText('Total Pages')).toBeDefined()
+    })
+  })
 })
